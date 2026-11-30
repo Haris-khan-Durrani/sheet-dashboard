@@ -553,17 +553,17 @@ function findHeader(grid) {
         labels: grid[r],
         cols: {
           date, status, name,
-          qdate: find(x => x.includes('QUALIFIED DATE') || x.includes('CLOSED DATE')),
+          qdate: find(x => x.includes('QUALIFIED DATE') || x.includes('CLOSED DATE') || x.includes('QUOTED DATE')),
           time: find(x => x === 'TIME'),
-          source: find(x => x.includes('LEAD SOURCE')),
-          called: find(x => x.includes('CALLED WITHIN')),
+          source: find(x => x.includes('LEAD SOURCE') || x.includes('LEAD FROM') || x === 'SOURCE'),
+          called: find(x => x.includes('CALLED WITHIN') || x.includes('60  SEC') || x.includes('60 SEC') || x.includes('CALL ON SAME DAY')),
           nation: find(x => x.includes('NATION')),
-          mobile: find(x => x.includes('MOBILE')),
-          assigned: find(x => x.includes('ASSIGNED TO')),
+          mobile: find(x => x.includes('MOBILE') || x.includes('CONTACT') || x.includes('PHONE')),
+          assigned: find(x => x.includes('ASSIGNED TO') || x.includes('ATTENDED BY') || x.includes('ATTENDING BY') || x === 'ASSIGNED'),
           fz: find(x => x.includes('FREEZONE') || x.includes('FREE ZONE')),
-          activity: find(x => x.includes('BUSINESS ACTIVITY')),
-          visa: find(x => x.includes('VISA')),
-          soon: find(x => x.includes('HOW SOON')),
+          activity: find(x => x.includes('BUSINESS ACTIVITY') || x === 'ACTIVITY' || x.includes('INQUIRED VISA')),
+          visa: find(x => x.includes('VISA REQ') || x === 'VISA' || x.includes('NO.OF VISA')),
+          soon: find(x => x.includes('TIME FRAME') || x.includes('TIMEFRAME') || x.includes('HOW SOON') || x.includes('PRIORITY') || x.includes('URGENCY')),
           remarks: find(x => x.includes('REMARK'))
         }
       };

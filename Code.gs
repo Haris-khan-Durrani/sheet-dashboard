@@ -446,17 +446,17 @@ function findHeader_(grid) {
         labels: grid[r],
         cols: {
           date: date, status: status, name: name,
-          qdate: find(function (x) { return x.indexOf('QUALIFIED DATE') > -1 || x.indexOf('CLOSED DATE') > -1; }),
+          qdate: find(function (x) { return x.indexOf('QUALIFIED DATE') > -1 || x.indexOf('CLOSED DATE') > -1 || x.indexOf('QUOTED DATE') > -1; }),
           time: find(function (x) { return x === 'TIME'; }),
-          source: find(function (x) { return x.indexOf('LEAD SOURCE') > -1; }),
-          called: find(function (x) { return x.indexOf('CALLED WITHIN') > -1; }),
+          source: find(function (x) { return x.indexOf('LEAD SOURCE') > -1 || x.indexOf('LEAD FROM') > -1 || x === 'SOURCE'; }),
+          called: find(function (x) { return x.indexOf('CALLED WITHIN') > -1 || x.indexOf('60  SEC') > -1 || x.indexOf('60 SEC') > -1 || x.indexOf('CALL ON SAME DAY') > -1; }),
           nation: find(function (x) { return x.indexOf('NATION') > -1; }),
-          mobile: find(function (x) { return x.indexOf('MOBILE') > -1; }),
-          assigned: find(function (x) { return x.indexOf('ASSIGNED TO') > -1; }),
+          mobile: find(function (x) { return x.indexOf('MOBILE') > -1 || x.indexOf('CONTACT') > -1 || x.indexOf('PHONE') > -1; }),
+          assigned: find(function (x) { return x.indexOf('ASSIGNED TO') > -1 || x.indexOf('ATTENDED BY') > -1 || x.indexOf('ATTENDING BY') > -1 || x === 'ASSIGNED'; }),
           fz: find(function (x) { return x.indexOf('FREEZONE') > -1 || x.indexOf('FREE ZONE') > -1; }),
-          activity: find(function (x) { return x.indexOf('BUSINESS ACTIVITY') > -1; }),
-          visa: find(function (x) { return x.indexOf('VISA') > -1; }),
-          soon: find(function (x) { return x.indexOf('HOW SOON') > -1; }),
+          activity: find(function (x) { return x.indexOf('BUSINESS ACTIVITY') > -1 || x === 'ACTIVITY' || x.indexOf('INQUIRED VISA') > -1; }),
+          visa: find(function (x) { return x.indexOf('VISA REQ') > -1 || x === 'VISA' || x.indexOf('NO.OF VISA') > -1; }),
+          soon: find(function (x) { return x.indexOf('TIME FRAME') > -1 || x.indexOf('TIMEFRAME') > -1 || x.indexOf('HOW SOON') > -1 || x.indexOf('PRIORITY') > -1 || x.indexOf('URGENCY') > -1; }),
           remarks: find(function (x) { return x.indexOf('REMARK') > -1; })
         }
       };

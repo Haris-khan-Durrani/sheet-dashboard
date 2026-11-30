@@ -574,7 +574,7 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
       <label>Lead status<select id="f-st"></select></label>
       <label>Lead source<select id="f-src"></select></label>
       <label>Assigned to<select id="f-asg"></select></label>
-      <label>Urgency<select id="f-soon"></select></label>
+      <label>Time Frame / Urgency<select id="f-soon"></select></label>
       <label>Nationality<select id="f-nat"></select></label>
       <label>Free zone<select id="f-fz"></select></label>
       <label>Sheet tab<select id="f-sheet"></select></label>
@@ -613,7 +613,7 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 
 <script>
 /*__INIT_DATA__*/
-const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v18';
+const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v19';
 const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms
 const AUTH_USER = 'farhan@brightstone.ae', AUTH_PASS = 'Admin@123@docman';
 const MO_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -669,13 +669,19 @@ function statusKey(s){
   if (k.indexOf('FUT')===0) return 'Future';
   return raw;
 }
-function priKey(s){ const k = String(s||'').toUpperCase(); return k.indexOf('HIGH')>-1?'High':k.indexOf('MEDIUM')>-1?'Medium':k.indexOf('LOW')>-1?'Low':'Not set'; }
+function priKey(s){
+  const k = String(s||'').toUpperCase();
+  if (k.indexOf('HIGH') > -1 || k.indexOf('IMMEDIATE') > -1 || k.indexOf('URGENT') > -1 || k.indexOf('ASAP') > -1) return 'High';
+  if (k.indexOf('MEDIUM') > -1 || k.indexOf('1 TO 2 WEEK') > -1 || k.indexOf('WEEK') > -1) return 'Medium';
+  if (k.indexOf('LOW') > -1 || k.indexOf('MONTH') > -1) return 'Low';
+  return 'Not set';
+}
 function mins(t){
   const m = String(t||'').match(/(\d{1,2}):(\d{2})\s*(AM|PM)?/i); if (!m) return 0;
   let h = +m[1] % 12; if (/pm/i.test(m[3]||'')) h += 12; if (!m[3]) h = +m[1];
   return h*60 + +m[2];
 }
-const BASE_TH = '<th>Date</th><th>Time</th><th>Source</th><th>Client</th><th>Nationality</th><th>Mobile</th><th>Status</th><th>Assigned</th><th>Activity</th><th class="num">Visas</th><th>Urgency</th><th>Remarks</th>';
+const BASE_TH = '<th>Date</th><th>Time</th><th>Source</th><th>Client</th><th>Nationality</th><th>Mobile</th><th>Status</th><th>Assigned</th><th>Activity</th><th class="num">Visas</th><th>Time Frame</th><th>Remarks</th>';
 let FH = [];
 const lbl = h => String(h||'').replace(/^LEAD\s+DATE\s+/i,'').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 
@@ -706,16 +712,16 @@ function ingest(sheets){
       }
     }
     const name = r.name || '', mob = r.mob || '', act = r.act || '', nat = r.nat || '', rem = r.rem || '';
-    const rawSt = String(r.st || '').trim();
+    const rawSt = String(r.st || '').trim(), rawSoon = String(r.soon || '').trim();
     const sk = statusKey(rawSt), d = r.d || '', qd = r.qd || '';
     const fd = (sk === 'Closed' && qd) ? qd : d;
     out.push({
       d: d, qd: qd, fd: fd, t: r.t || '', c60: r.c60 || '', name: name, mob: mob, act: act, rem: rem, co: r.co || null,
       fv: fv,
-      sheet: sh.name, st: rawSt, sk: sk, pk: priKey(r.soon), vn: /^\d{1,3}$/.test(r.visa||'') ? +r.visa : null, tm: mins(r.t),
+      sheet: sh.name, st: rawSt, sk: sk, soon: rawSoon, pk: priKey(rawSoon), vn: /^\d{1,3}$/.test(r.visa||'') ? +r.visa : null, tm: mins(r.t),
       asg: r.asg ? r.asg.toUpperCase() : '', src: r.src ? r.src.toUpperCase() : '',
       fz: !r.fz || r.fz === '-' ? '' : r.fz, nat: nat ? nat.charAt(0).toUpperCase()+nat.slice(1).toLowerCase() : '',
-      hay: (name+' '+mob+' '+act+' '+nat+' '+rem+' '+(r.asg||'')+' '+rawSt+' '+cmTexts.join(' ')).toLowerCase()
+      hay: (name+' '+mob+' '+act+' '+nat+' '+rem+' '+(r.asg||'')+' '+rawSt+' '+rawSoon+' '+cmTexts.join(' ')).toLowerCase()
     });
   }));
   FH = seen.filter(h => used[h]);
@@ -784,7 +790,7 @@ function refreshOptions(){
   F.st = fillSelect('f-st','All statuses', allStatusOpts, F.st);
   F.asg = fillSelect('f-asg','Everyone',uniq(scope.map(r=>r.asg)),F.asg);
   F.src = fillSelect('f-src','All sources',uniq(scope.map(r=>r.src)),F.src);
-  F.soon = fillSelect('f-soon','Any urgency',['High','Medium','Low','Not set'],F.soon);
+  F.soon = fillSelect('f-soon','Any time frame / urgency',['High','Medium','Low','Not set'],F.soon);
   F.nat = fillSelect('f-nat','All nationalities',uniq(scope.map(r=>r.nat)),F.nat);
   F.fz = fillSelect('f-fz','All free zones',uniq(scope.map(r=>r.fz)),F.fz);
 }
@@ -794,7 +800,7 @@ function badge(){
   b.textContent = n; b.style.display = n ? 'flex' : 'none';
   const hasAnyFilter = n > 0 || F.q !== '' || F.from !== '' || F.to !== '';
   if ($('reset-top')) $('reset-top').style.display = hasAnyFilter ? 'inline-flex' : 'none';
-  const names = {st:'Status',asg:'Assigned',src:'Source',soon:'Urgency',nat:'Nationality',fz:'Free zone',vmin:'Min visas',vmax:'Max visas',q:'Search'};
+  const names = {st:'Status',asg:'Assigned',src:'Source',soon:'Time Frame',nat:'Nationality',fz:'Free zone',vmin:'Min visas',vmax:'Max visas',q:'Search'};
   const tags = keys.concat(['q']).filter(k => F[k] !== '').map(k =>
     '<span class="af-tag" data-clr="'+k+'">'+esc(names[k]+': '+F[k])+' &times;</span>'
   );
@@ -962,11 +968,12 @@ function toggleQuickFilter(key, val){
 function exportCsv(){
   const rows = filtered();
   if (!rows.length) return;
-  const hdrs = ['Date','Qualified Date','Time','Source','Client','Nationality','Mobile','Status','Assigned','Activity','Visas','Urgency','Remarks'].concat(FH.map(lbl));
+  const hdrs = ['Date','Qualified Date','Time','Source','Client','Nationality','Mobile','Status','Assigned','Activity','Visas','Time Frame','Remarks'].concat(FH.map(lbl));
   const csvCell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const lines = [hdrs.map(csvCell).join(',')];
   rows.forEach(r => {
-    const base = [r.d, r.qd, r.t, r.src, r.name, r.nat, r.mob, (r.st || r.sk), r.asg, r.act, r.vn == null ? '' : r.vn, r.pk === 'Not set' ? '' : r.pk, r.rem];
+    const soonVal = r.soon || (r.pk === 'Not set' ? '' : r.pk);
+    const base = [r.d, r.qd, r.t, r.src, r.name, r.nat, r.mob, (r.st || r.sk), r.asg, r.act, r.vn == null ? '' : r.vn, soonVal, r.rem];
     FH.forEach(h => {
       const o = r.fv[h];
       if (!o) { base.push(''); return; }
@@ -1338,12 +1345,13 @@ function renderTable(rows){
     const init = (r.name || '?').trim().charAt(0).toUpperCase();
     const stLabel = r.st || r.sk;
     const pillCls = (r.sk==='Qualified'||r.sk==='Closed'||r.sk==='Unqualified'||r.sk==='Pending'||r.sk==='Inactive'||r.sk==='Future') ? ('p-' + r.sk) : (r.sk==='No status' ? 'p-None' : 'p-Custom');
+    const soonVal = r.soon || (r.pk === 'Not set' ? '' : r.pk);
     return '<tr><td class="nw" data-l="Date" title="'+esc(r.d)+'"><b>'+esc(fmtDate(r.d))+'</b></td><td class="nw" data-l="Time" style="color:var(--muted)">'+esc(r.t)+'</td><td class="nw" data-l="Source"><b>'+esc(r.src)+'</b></td>'+
       '<td class="nm" data-l="Client"><span class="client-cell"><span class="c-av">'+esc(init)+'</span><span>'+esc(r.name)+'</span></span></td>'+
       '<td data-l="Nationality">'+esc(r.nat)+'</td><td class="nw" data-l="Mobile">'+mobHtml(r.mob)+'</td>'+
       '<td data-l="Status"><span class="pill '+pillCls+'" title="'+esc(stLabel)+'">'+esc(stLabel)+'</span>'+(r.qd?'<span class="qd-sub" title="Qualified Date: '+esc(r.qd)+'">&#10003; '+esc(fmtDate(r.qd))+'</span>':'')+'</td>'+
       '<td class="nw" data-l="Assigned"><b>'+esc(r.asg)+'</b></td><td class="act-c" data-l="Activity">'+esc(r.act)+'</td>'+
-      '<td class="num" data-l="Visas">'+(r.vn===null?'':r.vn)+'</td><td class="pr-'+r.pk.replace(' ','')+'" data-l="Urgency">'+(r.pk==='Not set'?'':r.pk)+'</td><td class="rem" data-l="Remarks">'+(r.rem?'<div class="fv">'+esc(r.rem)+'</div>':'')+coHtml(r)+'</td>'+FH.map(h => fcell(r,h)).join('')+'</tr>';
+      '<td class="num" data-l="Visas">'+(r.vn===null?'':r.vn)+'</td><td class="pr-'+r.pk.replace(' ','')+'" data-l="Time Frame" title="'+esc(soonVal)+'">'+esc(soonVal)+'</td><td class="rem" data-l="Remarks">'+(r.rem?'<div class="fv">'+esc(r.rem)+'</div>':'')+coHtml(r)+'</td>'+FH.map(h => fcell(r,h)).join('')+'</tr>';
   }).join('') : '<tr><td colspan="'+(12+FH.length)+'" class="empty">No leads match your current filters.</td></tr>';
   $('pinfo').textContent = rows.length ? 'Showing '+(page*PAGE+1)+'–'+Math.min(rows.length,(page+1)*PAGE)+' of '+nf(rows.length)+' leads' : '';
   $('prev').disabled = page === 0; $('next').disabled = page >= pages-1;
