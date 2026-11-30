@@ -16,7 +16,10 @@ const {
   getGoogleAuth,
   getOAuthConsentUrl,
   handleOAuthCallback,
-  getHealthStatus
+  getHealthStatus,
+  getSettings,
+  updateSettings,
+  fetchSpreadsheetTabs
 } = require('./lib/sheets-engine');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -61,6 +64,44 @@ app.get('/api/health', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const health = getHealthStatus();
   res.status(health.status === 'healthy' ? 200 : 503).json(health);
+});
+
+// Dynamic Settings API
+app.get('/api/settings', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const settings = await getSettings();
+    res.json(settings);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Preview tabs for a new spreadsheet ID
+app.post('/api/settings/tabs', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const { spreadsheetId } = req.body || {};
+    const result = await fetchSpreadsheetTabs(spreadsheetId);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Save settings to .env and hot-reload in RAM
+app.post('/api/settings', async (req, res) => {
+  try {
+    const adminPass = req.headers['x-admin-key'] || (req.body && req.body.adminPass);
+    if (adminPass !== 'Admin@123@docman') {
+      return res.status(401).json({ error: 'Unauthorized: Invalid executive credentials.' });
+    }
+    const updated = await updateSettings(req.body || {});
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, settings: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Instant Webhook Trigger (Allows Google Apps Script onEdit trigger to force sync in <1s)

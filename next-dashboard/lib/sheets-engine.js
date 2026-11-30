@@ -9,8 +9,20 @@ const path = require('path');
 const { google } = require('googleapis');
 const AdmZip = require('adm-zip');
 
+function getEnvFilePath() {
+  const candidates = [
+    path.join(__dirname, '..', '.env'),
+    path.join(process.cwd(), '.env'),
+    path.join(process.cwd(), 'next-dashboard', '.env')
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return path.join(__dirname, '..', '.env');
+}
+
 const TOKEN_PATH = path.join(process.cwd(), '.tokens.json');
-const ENV_PATH = path.join(process.cwd(), '.env');
+const ENV_PATH = getEnvFilePath();
 const MONTHS = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
 const SCOPES = [
   'https://www.googleapis.com/auth/spreadsheets.readonly',
@@ -606,9 +618,135 @@ function getHealthStatus() {
   };
 }
 
+function getEnvFilePath() {
+  const candidates = [
+    path.join(__dirname, '..', '.env'),
+    path.join(process.cwd(), '.env'),
+    path.join(process.cwd(), 'next-dashboard', '.env')
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return path.join(__dirname, '..', '.env');
+}
+
+function updateEnvFile(updates) {
+  const envPath = getEnvFilePath();
+  let content = '';
+  if (fs.existsSync(envPath)) {
+    content = fs.readFileSync(envPath, 'utf8');
+  }
+  for (const [key, val] of Object.entries(updates)) {
+    const strVal = String(val == null ? '' : val).trim();
+    process.env[key] = strVal;
+    const regex = new RegExp(`^${key}=.*$`, 'm');
+    if (regex.test(content)) {
+      content = content.replace(regex, `${key}=${strVal}`);
+    } else {
+      content = (content ? content.trimEnd() + '\n' : '') + `${key}=${strVal}\n`;
+    }
+  }
+  fs.writeFileSync(envPath, content, 'utf8');
+}
+
+async function fetchSpreadsheetTabs(sheetId) {
+  const authState = getGoogleAuth();
+  if (!authState.ready) throw new Error('Google authentication is not ready. Please connect your Google account first.');
+  const id = sheetId || getConfig().spreadsheetId;
+  const sheetsApi = google.sheets({ version: 'v4', auth: authState.auth });
+  const meta = await sheetsApi.spreadsheets.get({
+    spreadsheetId: id,
+    fields: 'properties(title),sheets(properties(sheetId,title,hidden))'
+  });
+  const bookTitle = (meta.data && meta.data.properties && meta.data.properties.title) || '';
+  const tabs = ((meta.data && meta.data.sheets) || []).map(s => {
+    const p = s.properties || {};
+    return {
+      title: String(p.title || ''),
+      gid: p.sheetId,
+      hidden: !!p.hidden
+    };
+  });
+  return { bookTitle, tabs };
+}
+
+async function getSettings() {
+  const cfg = getConfig();
+  const authState = getGoogleAuth();
+  let availableTabs = [];
+  let bookTitle = '';
+  try {
+    if (authState.ready) {
+      const res = await fetchSpreadsheetTabs(cfg.spreadsheetId);
+      availableTabs = res.tabs;
+      bookTitle = res.bookTitle;
+    }
+  } catch (e) {
+    availableTabs = (state.memoryCache.sheets || []).map(s => ({ title: s.name, gid: 0, hidden: false }));
+  }
+
+  return {
+    spreadsheetId: cfg.spreadsheetId,
+    bookTitle: bookTitle,
+    onlyTabs: cfg.onlyTabs,
+    ignoreTabs: cfg.ignoreTabs,
+    syncIntervalMs: cfg.syncIntervalMs,
+    availableTabs,
+    authMode: authState.mode,
+    authReady: authState.ready,
+    lastSyncTime: state.memoryCache.updatedAt ? new Date(state.memoryCache.updatedAt).toISOString() : null,
+    totalRows: (state.memoryCache.sheets || []).reduce((acc, s) => acc + (s.rows ? s.rows.length : 0), 0)
+  };
+}
+
+async function updateSettings(newSettings) {
+  const updates = {};
+  if (typeof newSettings.spreadsheetId === 'string' && newSettings.spreadsheetId.trim()) {
+    updates.SPREADSHEET_ID = newSettings.spreadsheetId.trim();
+  }
+  if (Array.isArray(newSettings.onlyTabs)) {
+    updates.ONLY_TABS = newSettings.onlyTabs.map(t => String(t).trim()).filter(Boolean).join(',');
+  } else if (typeof newSettings.onlyTabs === 'string') {
+    updates.ONLY_TABS = newSettings.onlyTabs.trim();
+  }
+  if (newSettings.syncIntervalMs) {
+    const interval = Number(newSettings.syncIntervalMs);
+    if (!isNaN(interval) && interval >= 3000) {
+      updates.SYNC_INTERVAL_MS = String(interval);
+    }
+  }
+
+  updateEnvFile(updates);
+
+  // Clear in-memory caches and change stamp so next poll or sync repopulates completely
+  state.memoryCache = {
+    book: getConfig().spreadsheetId,
+    stamp: '',
+    sheets: [],
+    cerr: '',
+    updatedAt: 0
+  };
+  state.xlsxCommentCache = { key: '', cellMap: {} };
+
+  // Trigger immediate sync
+  await syncNow();
+
+  return getSettings();
+}
+
 if (!state.timerStarted) {
   state.timerStarted = true;
   setInterval(() => { syncNow().catch(() => {}); }, Number(process.env.SYNC_INTERVAL_MS) || 10000).unref();
 }
 
-module.exports = { getCachedData, syncNow, getGoogleAuth, getOAuthConsentUrl, handleOAuthCallback, getHealthStatus };
+module.exports = {
+  getCachedData,
+  syncNow,
+  getGoogleAuth,
+  getOAuthConsentUrl,
+  handleOAuthCallback,
+  getHealthStatus,
+  getSettings,
+  updateSettings,
+  fetchSpreadsheetTabs
+};
