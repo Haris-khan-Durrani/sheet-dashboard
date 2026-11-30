@@ -245,10 +245,12 @@ tbody tr.clickable{cursor:pointer}
 .pill{display:inline-block;padding:3px 10px;border-radius:99px;font-size:11px;font-weight:800;white-space:nowrap}
 .p-Qualified{background:#d1fae5;color:#065f46}.p-Closed{background:linear-gradient(135deg,#047857,#10b981);color:#fff;box-shadow:0 3px 8px -2px rgba(4,120,87,.45)}.p-Unqualified{background:#ffe4e6;color:#be123c}
 .p-Pending{background:#fef3c7;color:#92400e}.p-Inactive,.p-None{background:var(--surface2);color:var(--muted);border:1px solid var(--line)}.p-Future{background:#dbeafe;color:#1e40af}
+.p-Custom{background:#ede9fe;color:#5b21b6;border:1px solid #ddd6fe}
 html.dark .p-Qualified{background:rgba(16,185,129,.2);color:#6ee7b7}
 html.dark .p-Unqualified{background:rgba(225,29,72,.2);color:#fda4af}
 html.dark .p-Pending{background:rgba(217,119,6,.2);color:#fcd34d}
 html.dark .p-Future{background:rgba(59,130,246,.2);color:#93c5fd}
+html.dark .p-Custom{background:rgba(124,58,237,.2);color:#c4b5fd}
 .qd-sub{display:block;font-size:10px;color:var(--ok);font-weight:800;margin-top:3px;white-space:nowrap}
 .pr-High{color:var(--bad);font-weight:800;white-space:nowrap}.pr-Medium{color:var(--warn);font-weight:800;white-space:nowrap}.pr-Low{color:var(--ok);font-weight:800;white-space:nowrap}
 .rem{min-width:160px;max-width:230px;color:var(--ink2);word-break:normal;overflow-wrap:break-word}
@@ -611,7 +613,7 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 
 <script>
 /*__INIT_DATA__*/
-const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v17';
+const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v18';
 const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms
 const AUTH_USER = 'farhan@brightstone.ae', AUTH_PASS = 'Admin@123@docman';
 const MO_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -656,7 +658,8 @@ const K_ICO = {
 
 /* ---------- data ---------- */
 function statusKey(s){
-  const k = String(s||'').toUpperCase().replace(/\s+/g,'');
+  const raw = String(s||'').trim();
+  const k = raw.toUpperCase().replace(/\s+/g,'');
   if (!k) return 'No status';
   if (k.indexOf('CLOS')===0) return 'Closed';
   if (k.indexOf('UNQUAL')===0) return 'Unqualified';
@@ -664,7 +667,7 @@ function statusKey(s){
   if (k.indexOf('PEND')===0) return 'Pending';
   if (k.indexOf('INACT')===0) return 'Inactive';
   if (k.indexOf('FUT')===0) return 'Future';
-  return 'No status';
+  return raw;
 }
 function priKey(s){ const k = String(s||'').toUpperCase(); return k.indexOf('HIGH')>-1?'High':k.indexOf('MEDIUM')>-1?'Medium':k.indexOf('LOW')>-1?'Low':'Not set'; }
 function mins(t){
@@ -703,15 +706,16 @@ function ingest(sheets){
       }
     }
     const name = r.name || '', mob = r.mob || '', act = r.act || '', nat = r.nat || '', rem = r.rem || '';
-    const sk = statusKey(r.st), d = r.d || '', qd = r.qd || '';
+    const rawSt = String(r.st || '').trim();
+    const sk = statusKey(rawSt), d = r.d || '', qd = r.qd || '';
     const fd = (sk === 'Closed' && qd) ? qd : d;
     out.push({
       d: d, qd: qd, fd: fd, t: r.t || '', c60: r.c60 || '', name: name, mob: mob, act: act, rem: rem, co: r.co || null,
       fv: fv,
-      sheet: sh.name, sk: sk, pk: priKey(r.soon), vn: /^\d{1,3}$/.test(r.visa||'') ? +r.visa : null, tm: mins(r.t),
+      sheet: sh.name, st: rawSt, sk: sk, pk: priKey(r.soon), vn: /^\d{1,3}$/.test(r.visa||'') ? +r.visa : null, tm: mins(r.t),
       asg: r.asg ? r.asg.toUpperCase() : '', src: r.src ? r.src.toUpperCase() : '',
       fz: !r.fz || r.fz === '-' ? '' : r.fz, nat: nat ? nat.charAt(0).toUpperCase()+nat.slice(1).toLowerCase() : '',
-      hay: (name+' '+mob+' '+act+' '+nat+' '+rem+' '+(r.asg||'')+' '+cmTexts.join(' ')).toLowerCase()
+      hay: (name+' '+mob+' '+act+' '+nat+' '+rem+' '+(r.asg||'')+' '+rawSt+' '+cmTexts.join(' ')).toLowerCase()
     });
   }));
   FH = seen.filter(h => used[h]);
@@ -748,7 +752,7 @@ function filtered(){
     if (F.sheet && r.sheet !== F.sheet) return false;
     if (F.from && r.fd < F.from) return false;
     if (F.to && r.fd > F.to) return false;
-    if (F.st && r.sk !== F.st) return false;
+    if (F.st && r.sk !== F.st && r.st !== F.st) return false;
     if (F.asg && r.asg !== F.asg) return false;
     if (F.src && r.src !== F.src) return false;
     if (F.soon && r.pk !== F.soon) return false;
@@ -774,7 +778,10 @@ function refreshOptions(){
   fillSelect('f-sheet','All tabs ('+sheetNames.length+')', sheetNames, F.sheet);
   renderTabsBar();
   const scope = F.sheet ? ALL.filter(r => r.sheet === F.sheet) : ALL;
-  F.st = fillSelect('f-st','All statuses',['Qualified','Closed','Unqualified','Pending','Inactive','Future','No status'],F.st);
+  const baseStatuses = ['Qualified','Closed','Unqualified','Pending','Inactive','Future'];
+  const customStatuses = uniq(scope.map(r => r.st).filter(s => s && baseStatuses.indexOf(s) === -1));
+  const allStatusOpts = baseStatuses.concat(customStatuses).concat(['No status']);
+  F.st = fillSelect('f-st','All statuses', allStatusOpts, F.st);
   F.asg = fillSelect('f-asg','Everyone',uniq(scope.map(r=>r.asg)),F.asg);
   F.src = fillSelect('f-src','All sources',uniq(scope.map(r=>r.src)),F.src);
   F.soon = fillSelect('f-soon','Any urgency',['High','Medium','Low','Not set'],F.soon);
@@ -959,7 +966,7 @@ function exportCsv(){
   const csvCell = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
   const lines = [hdrs.map(csvCell).join(',')];
   rows.forEach(r => {
-    const base = [r.d, r.qd, r.t, r.src, r.name, r.nat, r.mob, r.sk, r.asg, r.act, r.vn == null ? '' : r.vn, r.pk === 'Not set' ? '' : r.pk, r.rem];
+    const base = [r.d, r.qd, r.t, r.src, r.name, r.nat, r.mob, (r.st || r.sk), r.asg, r.act, r.vn == null ? '' : r.vn, r.pk === 'Not set' ? '' : r.pk, r.rem];
     FH.forEach(h => {
       const o = r.fv[h];
       if (!o) { base.push(''); return; }
@@ -1185,7 +1192,7 @@ function renderKpis(rows){
     if (F.sheet && r.sheet !== F.sheet) return false;
     if (F.from && r.fd < F.from) return false;
     if (F.to && r.fd > F.to) return false;
-    if (F.st && r.sk !== F.st) return false;
+    if (F.st && r.sk !== F.st && r.st !== F.st) return false;
     if (F.asg && r.asg !== F.asg) return false;
     if (F.soon && r.pk !== F.soon) return false;
     if (F.nat && r.nat !== F.nat) return false;
@@ -1329,10 +1336,12 @@ function renderTable(rows){
   const slice = rows.slice(page*PAGE, page*PAGE+PAGE);
   $('rows').innerHTML = slice.length ? slice.map(r => {
     const init = (r.name || '?').trim().charAt(0).toUpperCase();
+    const stLabel = r.st || r.sk;
+    const pillCls = (r.sk==='Qualified'||r.sk==='Closed'||r.sk==='Unqualified'||r.sk==='Pending'||r.sk==='Inactive'||r.sk==='Future') ? ('p-' + r.sk) : (r.sk==='No status' ? 'p-None' : 'p-Custom');
     return '<tr><td class="nw" data-l="Date" title="'+esc(r.d)+'"><b>'+esc(fmtDate(r.d))+'</b></td><td class="nw" data-l="Time" style="color:var(--muted)">'+esc(r.t)+'</td><td class="nw" data-l="Source"><b>'+esc(r.src)+'</b></td>'+
       '<td class="nm" data-l="Client"><span class="client-cell"><span class="c-av">'+esc(init)+'</span><span>'+esc(r.name)+'</span></span></td>'+
       '<td data-l="Nationality">'+esc(r.nat)+'</td><td class="nw" data-l="Mobile">'+mobHtml(r.mob)+'</td>'+
-      '<td data-l="Status"><span class="pill p-'+(r.sk==='No status'?'None':r.sk)+'">'+esc(r.sk)+'</span>'+(r.qd?'<span class="qd-sub" title="Qualified Date: '+esc(r.qd)+'">&#10003; '+esc(fmtDate(r.qd))+'</span>':'')+'</td>'+
+      '<td data-l="Status"><span class="pill '+pillCls+'" title="'+esc(stLabel)+'">'+esc(stLabel)+'</span>'+(r.qd?'<span class="qd-sub" title="Qualified Date: '+esc(r.qd)+'">&#10003; '+esc(fmtDate(r.qd))+'</span>':'')+'</td>'+
       '<td class="nw" data-l="Assigned"><b>'+esc(r.asg)+'</b></td><td class="act-c" data-l="Activity">'+esc(r.act)+'</td>'+
       '<td class="num" data-l="Visas">'+(r.vn===null?'':r.vn)+'</td><td class="pr-'+r.pk.replace(' ','')+'" data-l="Urgency">'+(r.pk==='Not set'?'':r.pk)+'</td><td class="rem" data-l="Remarks">'+(r.rem?'<div class="fv">'+esc(r.rem)+'</div>':'')+coHtml(r)+'</td>'+FH.map(h => fcell(r,h)).join('')+'</tr>';
   }).join('') : '<tr><td colspan="'+(12+FH.length)+'" class="empty">No leads match your current filters.</td></tr>';
