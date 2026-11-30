@@ -313,8 +313,8 @@ async function readSheetsViaApi(sheetsApi, cfg) {
 
   if (!targetTabs.length) return [];
 
-  // Batch-read all target tabs in ONE single API call (cap at 2500 rows per tab for speed)
-  const ranges = targetTabs.map(t => `'${t.title.replace(/'/g, "''")}'!A1:AF2500`);
+  // Batch-read all target tabs in ONE single API call (reads up to 60 columns A-BH and 2500 rows per tab)
+  const ranges = targetTabs.map(t => `'${t.title.replace(/'/g, "''")}'!A1:BH2500`);
   const batchRes = await sheetsApi.spreadsheets.values.batchGet({
     spreadsheetId: cfg.spreadsheetId,
     ranges,

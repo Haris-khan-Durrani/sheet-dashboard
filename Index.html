@@ -611,7 +611,7 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 
 <script>
 /*__INIT_DATA__*/
-const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v16';
+const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v17';
 const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms
 const AUTH_USER = 'farhan@brightstone.ae', AUTH_PASS = 'Admin@123@docman';
 const MO_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -683,7 +683,7 @@ function ingest(sheets){
     sheetCounts[sh.name] = (sh.rows || []).length;
     (sh.fh||[]).forEach(h => {
       if (seen.indexOf(h) < 0) seen.push(h);
-      if (/DAY\s*\d/i.test(h)) used[h] = 1;
+      used[h] = 1;
     });
   });
   sheets.forEach(sh => sh.rows.forEach(r => {

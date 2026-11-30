@@ -385,7 +385,7 @@ function readSheets_(bookId) {
     const lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
     if (lastRow < 2 || lastCol < 2) return;
 
-    const maxCol = Math.min(lastCol, 32);
+    const maxCol = Math.min(lastCol, 60);
     const grid = sh.getRange(1, 1, lastRow, maxCol).getDisplayValues();
     const hdr = findHeader_(grid);
     if (!hdr) return;
