@@ -125,6 +125,7 @@ function buildPayload_(cache, bookId) {
     delete sh.fc; delete sh.lb;
     sh.rows.forEach(function (r) {
       delete r.rn;
+      delete r._notesByCol;
       Object.keys(r).forEach(function (k) { if (r[k] === '' || r[k] === null) delete r[k]; });
     });
   });
@@ -305,10 +306,16 @@ function attachCellComments_(sheets, cellMap, list) {
 
   cells.forEach(function (c) {
     let items = c.items;
-    if (!items.length && c.msgs && c.msgs.length) {
-      items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
-    } else if (!items.length && c.text) {
-      items = [{ a: '', t: '', c: c.text, rp: [] }];
+    if (!items.length) {
+      const existingNote = c.row._notesByCol && c.row._notesByCol[c.col] ? norm(c.row._notesByCol[c.col]) : '';
+      if (existingNote && c.text && (c.text === existingNote || c.text.indexOf(existingNote) > -1 || existingNote.indexOf(c.text) > -1)) {
+        return;
+      }
+      if (c.msgs && c.msgs.length) {
+        items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
+      } else if (c.text) {
+        items = [{ a: '', t: '', c: c.text, rp: [] }];
+      }
     }
     if (!items.length) return;
     const pos = c.sh.fc.indexOf(c.col);
@@ -386,7 +393,9 @@ function readSheets_(bookId) {
     if (lastRow < 2 || lastCol < 2) return;
 
     const maxCol = Math.min(lastCol, 60);
-    const grid = sh.getRange(1, 1, lastRow, maxCol).getDisplayValues();
+    const rng = sh.getRange(1, 1, lastRow, maxCol);
+    const grid = rng.getDisplayValues();
+    const notesGrid = rng.getNotes();
     const hdr = findHeader_(grid);
     if (!hdr) return;
 
@@ -397,6 +406,14 @@ function readSheets_(bookId) {
     } else {
       labels.forEach(function (x, i) { if (/DAY\s*\d/i.test(x)) fcols.push(i); });
     }
+    const fcolMap = {};
+    fcols.forEach(function (idx) { fcolMap[idx] = true; });
+    const baseColMap = {};
+    [
+      [c.date, 'd'], [c.time, 't'], [c.source, 'src'], [c.name, 'name'],
+      [c.nation, 'nat'], [c.mobile, 'mob'], [c.status, 'st'], [c.assigned, 'asg'],
+      [c.activity, 'act'], [c.visa, 'visa'], [c.soon, 'soon'], [c.remarks, 'rem']
+    ].forEach(function (pair) { if (pair[0] > -1) baseColMap[pair[0]] = pair[1]; });
 
     for (let r = hdr.row + 1; r < grid.length; r++) {
       const row = grid[r];
@@ -406,11 +423,31 @@ function readSheets_(bookId) {
       const status = get_(row, c.status);
       if (!name_ && !status) continue;
       const qd = c.qdate > -1 ? parseDate_(row[c.qdate]) : '';
+      const nRow = notesGrid[r] || [];
       const f = []; let anyF = false;
+      const fn = []; let anyFn = false;
+      const notesByCol = {};
       for (let k = 0; k < fcols.length; k++) {
-        const v = get_(row, fcols[k]).slice(0, 300);
+        const colIdx = fcols[k];
+        const v = get_(row, colIdx).slice(0, 300);
         f.push(v);
         if (v) anyF = true;
+        const nt = String(nRow[colIdx] || '').trim().slice(0, 1500);
+        fn.push(nt);
+        if (nt) { anyFn = true; notesByCol[colIdx] = nt; }
+      }
+      const bn = {}; let anyBn = false;
+      const no = [];
+      for (let ci = 0; ci < nRow.length; ci++) {
+        const nt = String(nRow[ci] || '').trim().slice(0, 1500);
+        if (!nt || fcolMap[ci]) continue;
+        notesByCol[ci] = nt;
+        if (baseColMap[ci]) {
+          bn[baseColMap[ci]] = nt;
+          anyBn = true;
+        } else {
+          no.push({ h: String(labels[ci] || '').replace(/\s+/g, ' ').trim(), n: nt });
+        }
       }
       const item = {
         rn: r + 1, d: iso, qd: qd, t: get_(row, c.time), src: get_(row, c.source), c60: get_(row, c.called),
@@ -419,6 +456,10 @@ function readSheets_(bookId) {
         visa: get_(row, c.visa), soon: get_(row, c.soon), rem: get_(row, c.remarks).slice(0, 300)
       };
       if (anyF) item.f = f;
+      if (anyFn) item.fn = fn;
+      if (anyBn) item.bn = bn;
+      if (no.length) item.no = no;
+      if (Object.keys(notesByCol).length) item._notesByCol = notesByCol;
       rows.push(item);
     }
     out.push({

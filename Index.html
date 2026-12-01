@@ -260,7 +260,10 @@ th.fh{background:color-mix(in srgb,var(--accent) 11%,var(--surface2));color:var(
 td.fc{border-left:1px solid var(--line);min-width:155px;max-width:225px}
 td.fc:empty{min-width:54px;width:54px;background:repeating-linear-gradient(45deg,transparent,transparent 6px,color-mix(in srgb,var(--line) 45%,transparent) 6px,color-mix(in srgb,var(--line) 45%,transparent) 12px)}
 .fv{word-break:normal;overflow-wrap:break-word;font-weight:600;color:var(--ink);margin-bottom:4px;font-size:12px}
-.fn{margin-top:3px;padding:4px 7px;background:#fef9c3;border-left:2.5px solid #eab308;border-radius:6px;color:#713f12;font-size:11px;overflow-wrap:break-word}
+.fn{margin-top:4px;padding:5px 8px;background:#fef9c3;border:1px solid #fde047;border-left:3px solid #eab308;border-radius:7px;color:#713f12;font-size:11.5px;font-weight:500;line-height:1.35;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word;text-align:left;max-width:225px}
+.fn-tag{display:block;font-size:9.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#a16207;margin-bottom:2px}
+html.dark .fn{background:rgba(234,179,8,.14);border-color:rgba(234,179,8,.3);border-left-color:#eab308;color:#fef08a}
+html.dark .fn-tag{color:#fde047}
 
 .cm-box{background:var(--surface2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:7px 9px;margin-top:4px;text-align:left;box-shadow:0 2px 4px rgba(15,23,42,.03);transition:border-color .15s}
 .cm-box:hover{border-color:var(--accent)}
@@ -613,7 +616,7 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 
 <script>
 /*__INIT_DATA__*/
-const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v19';
+const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v20';
 const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms
 const AUTH_USER = 'farhan@brightstone.ae', AUTH_PASS = 'Admin@123@docman';
 const MO_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -707,16 +710,19 @@ function ingest(sheets){
           fv[h] = {v: v, n: nt, c: cm};
           used[h] = 1;
           if (v) cmTexts.push(v);
+          if (nt) cmTexts.push(nt);
           if (cm) cm.forEach(c => { cmTexts.push(c.c); (c.rp||[]).forEach(rp => cmTexts.push(rp.c)); });
         }
       }
     }
+    if (r.bn) Object.keys(r.bn).forEach(k => { if (r.bn[k]) cmTexts.push(r.bn[k]); });
+    if (r.no) r.no.forEach(o => { if (o && o.n) cmTexts.push(o.n); });
     const name = r.name || '', mob = r.mob || '', act = r.act || '', nat = r.nat || '', rem = r.rem || '';
     const rawSt = String(r.st || '').trim(), rawSoon = String(r.soon || '').trim();
     const sk = statusKey(rawSt), d = r.d || '', qd = r.qd || '';
     const fd = (sk === 'Closed' && qd) ? qd : d;
     out.push({
-      d: d, qd: qd, fd: fd, t: r.t || '', c60: r.c60 || '', name: name, mob: mob, act: act, rem: rem, co: r.co || null,
+      d: d, qd: qd, fd: fd, t: r.t || '', c60: r.c60 || '', name: name, mob: mob, act: act, rem: rem, co: r.co || null, bn: r.bn || null, no: r.no || null,
       fv: fv,
       sheet: sh.name, st: rawSt, sk: sk, soon: rawSoon, pk: priKey(rawSoon), vn: /^\d{1,3}$/.test(r.visa||'') ? +r.visa : null, tm: mins(r.t),
       asg: r.asg ? r.asg.toUpperCase() : '', src: r.src ? r.src.toUpperCase() : '',
@@ -973,12 +979,21 @@ function exportCsv(){
   const lines = [hdrs.map(csvCell).join(',')];
   rows.forEach(r => {
     const soonVal = r.soon || (r.pk === 'Not set' ? '' : r.pk);
-    const base = [r.d, r.qd, r.t, r.src, r.name, r.nat, r.mob, (r.st || r.sk), r.asg, r.act, r.vn == null ? '' : r.vn, soonVal, r.rem];
+    const withNote = (val, key) => {
+      const nt = r.bn && r.bn[key] ? r.bn[key] : '';
+      return nt ? (val ? val + ' [Note: ' + nt + ']' : '[Note: ' + nt + ']') : val;
+    };
+    const base = [
+      withNote(r.d, 'd'), r.qd, withNote(r.t, 't'), withNote(r.src, 'src'), withNote(r.name, 'name'),
+      withNote(r.nat, 'nat'), withNote(r.mob, 'mob'), withNote(r.st || r.sk, 'st'), withNote(r.asg, 'asg'),
+      withNote(r.act, 'act'), withNote(r.vn == null ? '' : r.vn, 'visa'), withNote(soonVal, 'soon'), withNote(r.rem, 'rem')
+    ];
     FH.forEach(h => {
       const o = r.fv[h];
       if (!o) { base.push(''); return; }
       const parts = [];
       if (o.v) parts.push(o.v);
+      if (o.n) parts.push('[Note: ' + o.n + ']');
       if (o.c) o.c.forEach(c => { parts.push((c.a?c.a+': ':'')+c.c); (c.rp||[]).forEach(rp => parts.push((rp.a?rp.a+': ':'')+rp.c)); });
       base.push(parts.join(' | '));
     });
@@ -1316,14 +1331,19 @@ function cmHtml(c){
     '</div>';
 }
 
+function noteHtml(n){
+  if (!n) return '';
+  return '<div class="fn" title="Cell Note"><span class="fn-tag">Note</span>'+esc(n)+'</div>';
+}
 const coHtml = r => !r.co ? '' : r.co.map(o => (o.h && o.h.toUpperCase() !== 'REMARKS' ? '<div class="co-lbl">'+esc(lbl(o.h))+'</div>' : '') + o.i.map(cmHtml).join('')).join('');
+const noHtml = r => !r.no ? '' : r.no.map(o => (o.h ? '<div class="co-lbl">'+esc(lbl(o.h))+'</div>' : '') + noteHtml(o.n)).join('');
 
 function fcell(r, h){
   const o = r.fv[h], l = esc(lbl(h));
   if (!o) return '<td class="fc" data-l="'+l+'"></td>';
   return '<td class="fc" data-l="'+l+'">' +
     (o.v ? '<div class="fv">'+esc(o.v)+'</div>' : '') +
-    (o.n ? '<div class="fn">'+esc(o.n)+'</div>' : '') +
+    noteHtml(o.n) +
     (o.c ? o.c.map(cmHtml).join('') : '') +
     '</td>';
 }
@@ -1346,12 +1366,13 @@ function renderTable(rows){
     const stLabel = r.st || r.sk;
     const pillCls = (r.sk==='Qualified'||r.sk==='Closed'||r.sk==='Unqualified'||r.sk==='Pending'||r.sk==='Inactive'||r.sk==='Future') ? ('p-' + r.sk) : (r.sk==='No status' ? 'p-None' : 'p-Custom');
     const soonVal = r.soon || (r.pk === 'Not set' ? '' : r.pk);
-    return '<tr><td class="nw" data-l="Date" title="'+esc(r.d)+'"><b>'+esc(fmtDate(r.d))+'</b></td><td class="nw" data-l="Time" style="color:var(--muted)">'+esc(r.t)+'</td><td class="nw" data-l="Source"><b>'+esc(r.src)+'</b></td>'+
-      '<td class="nm" data-l="Client"><span class="client-cell"><span class="c-av">'+esc(init)+'</span><span>'+esc(r.name)+'</span></span></td>'+
-      '<td data-l="Nationality">'+esc(r.nat)+'</td><td class="nw" data-l="Mobile">'+mobHtml(r.mob)+'</td>'+
-      '<td data-l="Status"><span class="pill '+pillCls+'" title="'+esc(stLabel)+'">'+esc(stLabel)+'</span>'+(r.qd?'<span class="qd-sub" title="Qualified Date: '+esc(r.qd)+'">&#10003; '+esc(fmtDate(r.qd))+'</span>':'')+'</td>'+
-      '<td class="nw" data-l="Assigned"><b>'+esc(r.asg)+'</b></td><td class="act-c" data-l="Activity">'+esc(r.act)+'</td>'+
-      '<td class="num" data-l="Visas">'+(r.vn===null?'':r.vn)+'</td><td class="pr-'+r.pk.replace(' ','')+'" data-l="Time Frame" title="'+esc(soonVal)+'">'+esc(soonVal)+'</td><td class="rem" data-l="Remarks">'+(r.rem?'<div class="fv">'+esc(r.rem)+'</div>':'')+coHtml(r)+'</td>'+FH.map(h => fcell(r,h)).join('')+'</tr>';
+    const bn = r.bn || {};
+    return '<tr><td class="nw" data-l="Date" title="'+esc(r.d)+'"><b>'+esc(fmtDate(r.d))+'</b>'+noteHtml(bn.d)+'</td><td class="nw" data-l="Time" style="color:var(--muted)">'+esc(r.t)+noteHtml(bn.t)+'</td><td class="nw" data-l="Source"><b>'+esc(r.src)+'</b>'+noteHtml(bn.src)+'</td>'+
+      '<td class="nm" data-l="Client"><span class="client-cell"><span class="c-av">'+esc(init)+'</span><span>'+esc(r.name)+'</span></span>'+noteHtml(bn.name)+'</td>'+
+      '<td data-l="Nationality">'+esc(r.nat)+noteHtml(bn.nat)+'</td><td class="nw" data-l="Mobile">'+mobHtml(r.mob)+noteHtml(bn.mob)+'</td>'+
+      '<td data-l="Status"><span class="pill '+pillCls+'" title="'+esc(stLabel)+'">'+esc(stLabel)+'</span>'+(r.qd?'<span class="qd-sub" title="Qualified Date: '+esc(r.qd)+'">&#10003; '+esc(fmtDate(r.qd))+'</span>':'')+noteHtml(bn.st)+'</td>'+
+      '<td class="nw" data-l="Assigned"><b>'+esc(r.asg)+'</b>'+noteHtml(bn.asg)+'</td><td class="act-c" data-l="Activity">'+esc(r.act)+noteHtml(bn.act)+'</td>'+
+      '<td class="num" data-l="Visas">'+(r.vn===null?'':r.vn)+noteHtml(bn.visa)+'</td><td class="pr-'+r.pk.replace(' ','')+'" data-l="Time Frame" title="'+esc(soonVal)+'">'+esc(soonVal)+noteHtml(bn.soon)+'</td><td class="rem" data-l="Remarks">'+(r.rem?'<div class="fv">'+esc(r.rem)+'</div>':'')+noteHtml(bn.rem)+noHtml(r)+coHtml(r)+'</td>'+FH.map(h => fcell(r,h)).join('')+'</tr>';
   }).join('') : '<tr><td colspan="'+(12+FH.length)+'" class="empty">No leads match your current filters.</td></tr>';
   $('pinfo').textContent = rows.length ? 'Showing '+(page*PAGE+1)+'–'+Math.min(rows.length,(page+1)*PAGE)+' of '+nf(rows.length)+' leads' : '';
   $('prev').disabled = page === 0; $('next').disabled = page >= pages-1;

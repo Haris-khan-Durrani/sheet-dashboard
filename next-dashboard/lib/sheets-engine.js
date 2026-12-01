@@ -286,6 +286,7 @@ function finalizeSheets(sheets) {
     const copyRows = sh.rows.map(r => {
       const item = Object.assign({}, r);
       delete item.rn;
+      delete item._notesByCol;
       Object.keys(item).forEach(k => { if (item[k] === '' || item[k] === null) delete item[k]; });
       return item;
     });
@@ -313,18 +314,54 @@ async function readSheetsViaApi(sheetsApi, cfg) {
 
   if (!targetTabs.length) return [];
 
-  // Batch-read all target tabs in ONE single API call (reads up to 60 columns A-BH and 2500 rows per tab)
+  // Read values AND cell notes for all target tabs in ONE single API call (up to 60 columns A-BH and 2500 rows per tab)
   const ranges = targetTabs.map(t => `'${t.title.replace(/'/g, "''")}'!A1:BH2500`);
-  const batchRes = await sheetsApi.spreadsheets.values.batchGet({
-    spreadsheetId: cfg.spreadsheetId,
-    ranges,
-    valueRenderOption: 'FORMATTED_VALUE'
-  });
+  let gridsByTab = [];
+  let notesByTab = [];
+  try {
+    const sheetRes = await sheetsApi.spreadsheets.get({
+      spreadsheetId: cfg.spreadsheetId,
+      ranges,
+      fields: 'sheets(properties(sheetId,title),data(rowData(values(formattedValue,note))))'
+    });
+    const apiSheets = (sheetRes.data && sheetRes.data.sheets) || [];
+    for (let idx = 0; idx < targetTabs.length; idx++) {
+      const shData = apiSheets[idx];
+      const rowData = (shData && shData.data && shData.data[0] && shData.data[0].rowData) || [];
+      const grid = [];
+      const nGrid = [];
+      for (let r = 0; r < rowData.length; r++) {
+        const vals = (rowData[r] && rowData[r].values) || [];
+        const vRow = [];
+        const nRow = [];
+        for (let cIdx = 0; cIdx < vals.length; cIdx++) {
+          const cell = vals[cIdx];
+          vRow.push(cell && cell.formattedValue != null ? String(cell.formattedValue) : '');
+          nRow.push(cell && cell.note ? String(cell.note).trim() : '');
+        }
+        grid.push(vRow);
+        nGrid.push(nRow);
+      }
+      gridsByTab.push(grid);
+      notesByTab.push(nGrid);
+    }
+  } catch (e) {
+    console.warn('[SheetsEngine] spreadsheets.get notes read failed, falling back to values.batchGet:', e.message);
+    const batchRes = await sheetsApi.spreadsheets.values.batchGet({
+      spreadsheetId: cfg.spreadsheetId,
+      ranges,
+      valueRenderOption: 'FORMATTED_VALUE'
+    });
+    ((batchRes.data && batchRes.data.valueRanges) || []).forEach(vr => {
+      gridsByTab.push(vr.values || []);
+      notesByTab.push([]);
+    });
+  }
 
   const out = [];
-  ((batchRes.data && batchRes.data.valueRanges) || []).forEach((vr, idx) => {
-    const tab = targetTabs[idx];
-    const grid = vr.values || [];
+  targetTabs.forEach((tab, idx) => {
+    const grid = gridsByTab[idx] || [];
+    const nGrid = notesByTab[idx] || [];
     if (grid.length < 2) return;
     const hdr = findHeader(grid);
     if (!hdr) return;
@@ -336,6 +373,14 @@ async function readSheetsViaApi(sheetsApi, cfg) {
     } else {
       labels.forEach((x, i) => { if (/DAY\s*\d/i.test(x)) fcols.push(i); });
     }
+    const fcolSet = new Set(fcols);
+    const baseNoteCols = [
+      [c.date, 'd'], [c.time, 't'], [c.source, 'src'], [c.name, 'name'],
+      [c.nation, 'nat'], [c.mobile, 'mob'], [c.status, 'st'], [c.assigned, 'asg'],
+      [c.activity, 'act'], [c.visa, 'visa'], [c.soon, 'soon'], [c.remarks, 'rem']
+    ].filter(pair => pair[0] > -1);
+    const baseColMap = {};
+    baseNoteCols.forEach(pair => { baseColMap[pair[0]] = pair[1]; });
 
     for (let r = hdr.row + 1; r < grid.length; r++) {
       const row = grid[r];
@@ -346,11 +391,31 @@ async function readSheetsViaApi(sheetsApi, cfg) {
       const status = getCell(row, c.status);
       if (!name_ && !status) continue;
       const qd = c.qdate > -1 ? parseDate(row[c.qdate]) : '';
+      const nRow = nGrid[r] || [];
       const f = []; let anyF = false;
+      const fn = []; let anyFn = false;
+      const notesByCol = {};
       for (let k = 0; k < fcols.length; k++) {
-        const v = getCell(row, fcols[k]).slice(0, 300);
+        const colIdx = fcols[k];
+        const v = getCell(row, colIdx).slice(0, 300);
         f.push(v);
         if (v) anyF = true;
+        const nt = (nRow[colIdx] || '').slice(0, 1500);
+        fn.push(nt);
+        if (nt) { anyFn = true; notesByCol[colIdx] = nt; }
+      }
+      const bn = {}; let anyBn = false;
+      const no = [];
+      for (let ci = 0; ci < nRow.length; ci++) {
+        const nt = (nRow[ci] || '').slice(0, 1500);
+        if (!nt || fcolSet.has(ci)) continue;
+        notesByCol[ci] = nt;
+        if (baseColMap[ci]) {
+          bn[baseColMap[ci]] = nt;
+          anyBn = true;
+        } else {
+          no.push({ h: String(labels[ci] || '').replace(/\s+/g, ' ').trim(), n: nt });
+        }
       }
       const item = {
         rn: r + 1, d: iso, qd, t: getCell(row, c.time), src: getCell(row, c.source), c60: getCell(row, c.called),
@@ -359,6 +424,10 @@ async function readSheetsViaApi(sheetsApi, cfg) {
         visa: getCell(row, c.visa), soon: getCell(row, c.soon), rem: getCell(row, c.remarks).slice(0, 300)
       };
       if (anyF) item.f = f;
+      if (anyFn) item.fn = fn;
+      if (anyBn) item.bn = bn;
+      if (no.length) item.no = no;
+      if (Object.keys(notesByCol).length) item._notesByCol = notesByCol;
       rows.push(item);
     }
 
@@ -525,8 +594,14 @@ function attachCellComments(sheets, cellMap, list) {
 
   cells.forEach(c => {
     let items = c.items;
-    if (!items.length && c.msgs && c.msgs.length) items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
-    else if (!items.length && c.text) items = [{ a: '', t: '', c: c.text, rp: [] }];
+    if (!items.length) {
+      const existingNote = c.row._notesByCol && c.row._notesByCol[c.col] ? norm(c.row._notesByCol[c.col]) : '';
+      if (existingNote && c.text && (c.text === existingNote || c.text.indexOf(existingNote) > -1 || existingNote.indexOf(c.text) > -1)) {
+        return;
+      }
+      if (c.msgs && c.msgs.length) items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
+      else if (c.text) items = [{ a: '', t: '', c: c.text, rp: [] }];
+    }
     if (!items.length) return;
     const pos = c.sh.fc.indexOf(c.col);
     if (pos > -1) {
