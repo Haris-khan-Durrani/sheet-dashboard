@@ -330,29 +330,72 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 @keyframes authShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
 .auth-card.shake{animation:authShake .28s ease}
 
-/* Executive Settings Modal */
+/* Executive Settings & Admin Modal */
+.user-pill{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);padding:5px 11px;border-radius:99px;font-size:11.5px;font-weight:700;color:#fff;white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+.user-role{font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;padding:2px 6px;border-radius:99px;background:rgba(16,185,129,.25);color:#a7f3d0}
+.user-role.admin{background:rgba(56,189,248,.28);color:#bae6fd}
 .modal-wrap{position:fixed;inset:0;z-index:9998;background:rgba(2,13,24,.72);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;padding:16px}
 .modal-wrap.open{display:flex}
-.modal-card{width:100%;max-width:540px;max-height:92vh;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:24px;box-shadow:0 30px 70px -15px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.modal-card{width:100%;max-width:740px;max-height:92vh;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:24px;box-shadow:0 30px 70px -15px rgba(0,0,0,.5);display:flex;flex-direction:column;overflow:hidden;position:relative}
 .modal-card::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:linear-gradient(90deg,var(--accent),var(--ok))}
-.m-hd{padding:18px 22px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.m-hd{padding:16px 22px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
 .m-hd h3{margin:0;font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px;color:var(--ink)}
 .m-close{background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer;padding:4px 8px;border-radius:8px;line-height:1}
 .m-close:hover{color:var(--ink);background:var(--surface2)}
-.m-body{padding:20px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
-.m-desc{font-size:12.5px;color:var(--muted);line-height:1.45;margin:-4px 0 0}
+.m-tabs{display:flex;gap:6px;padding:10px 22px 0;background:var(--surface2);border-bottom:1px solid var(--line)}
+.m-tab{border:0;background:transparent;color:var(--muted);padding:9px 15px;font-size:12.5px;font-weight:800;cursor:pointer;border-bottom:2.5px solid transparent;border-radius:8px 8px 0 0;transition:all .15s}
+.m-tab:hover{color:var(--ink)}
+.m-tab.on{color:var(--accent);border-bottom-color:var(--accent);background:var(--surface)}
+.m-panel{display:none;flex-direction:column;gap:14px}
+.m-panel.on{display:flex}
+.m-body{padding:18px 22px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;flex:1}
+.m-desc{font-size:12.5px;color:var(--muted);line-height:1.45;margin:0}
 .m-desc code{background:var(--surface2);padding:2px 6px;border-radius:6px;border:1px solid var(--line);color:var(--accent);font-weight:700}
-.m-field{display:flex;flex-direction:column;gap:7px}
-.m-field label{font-size:11.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.m-inp-row{display:flex;gap:8px}
-.m-inp-row input{flex:1;height:42px;border:1px solid var(--line);border-radius:11px;padding:0 12px;font-size:13px;background:var(--surface2);color:var(--ink);font-weight:600}
-.m-inp-row input:focus{border-color:var(--accent);outline:none;background:var(--surface)}
-.m-info-box{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:12px;line-height:1.5;color:var(--ink2)}
+.m-field{display:flex;flex-direction:column;gap:6px}
+.m-field label{font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.m-inp-row{display:flex;gap:8px;flex-wrap:wrap}
+.m-inp-row input,.m-inp-row select,.m-inp{flex:1;min-width:160px;height:40px;border:1px solid var(--line);border-radius:11px;padding:0 12px;font-size:13px;background:var(--surface2);color:var(--ink);font-weight:600}
+.m-inp-row input:focus,.m-inp-row select:focus,.m-inp:focus{border-color:var(--accent);outline:none;background:var(--surface)}
+.m-info-box{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:12px;line-height:1.5;color:var(--ink2);display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
 .m-info-box b{color:var(--ink)}
-.tabs-chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:170px;overflow-y:auto;padding:10px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:12px}
+.m-toggle{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:700;color:var(--ink);cursor:pointer;background:var(--surface2);border:1px solid var(--line);border-radius:11px;padding:9px 12px}
+.m-toggle input{width:17px;height:17px;accent-color:var(--accent);cursor:pointer}
+.tabs-chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:7px;max-height:175px;overflow-y:auto;padding:10px 12px;background:var(--surface2);border:1px solid var(--line);border-radius:12px}
+.sheet-cfg-list{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto;padding:10px;background:var(--surface2);border:1px solid var(--line);border-radius:12px}
+.sheet-cfg-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 10px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.sheet-cfg-l{display:flex;align-items:center;gap:9px;min-width:0;cursor:pointer;flex:1}
+.sheet-cfg-l input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer;flex:none}
+.sheet-cfg-nm{font-size:12.5px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-st{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;white-space:nowrap;background:var(--surface2);color:var(--muted)}
+.sheet-st.ok{background:#d1fae5;color:#065f46}
+.sheet-st.warn{background:#fef3c7;color:#92400e}
+.sheet-st.err{background:#ffe4e6;color:#be123c}
+html.dark .sheet-st.ok{background:rgba(16,185,129,.2);color:#6ee7b7}
+html.dark .sheet-st.warn{background:rgba(217,119,6,.2);color:#fcd34d}
+html.dark .sheet-st.err{background:rgba(225,29,72,.2);color:#fda4af}
 .tab-chk-item{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--ink);cursor:pointer;user-select:none;padding:4px 6px;border-radius:8px;transition:background .12s}
 .tab-chk-item:hover{background:color-mix(in srgb,var(--accent) 8%,var(--surface2))}
 .tab-chk-item input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.usr-list{display:flex;flex-direction:column;gap:8px;max-height:290px;overflow-y:auto}
+.usr-card{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:12px 14px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;flex-wrap:wrap}
+.usr-meta{display:flex;flex-direction:column;gap:4px;min-width:200px;flex:1}
+.usr-top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.usr-name{font-size:13.5px;font-weight:800;color:var(--ink)}
+.usr-email{font-size:12px;color:var(--muted);font-weight:600}
+.usr-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.usr-chip{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--accent) 13%,var(--surface));color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line))}
+.usr-chip.all{background:#d1fae5;color:#065f46;border-color:#a7f3d0}
+.usr-chip.none{background:#ffe4e6;color:#be123c;border-color:#fecdd3}
+.usr-acts{display:flex;gap:6px;align-items:center}
+.usr-form-box{background:var(--surface2);border:1.5px solid color-mix(in srgb,var(--accent) 35%,var(--line));border-radius:14px;padding:14px 16px;display:none;flex-direction:column;gap:11px}
+.usr-form-box.open{display:flex}
+.usr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.btn-xs{height:30px;padding:0 10px;font-size:11.5px;border-radius:8px}
+.btn-del{color:#be123c;border-color:#fecdd3}
+.btn-del:hover{background:#ffe4e6}
+.no-access-box{display:none;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:34px 22px;text-align:center;margin:18px 0;box-shadow:var(--sh)}
+.no-access-box h3{margin:0 0 6px;font-size:17px;color:var(--ink)}
+.no-access-box p{margin:0;font-size:13px;color:var(--muted)}
 .m-alert{display:none;padding:10px 14px;border-radius:10px;font-size:12px;font-weight:700}
 .m-alert.err{display:block;background:#ffe4e6;color:#be123c;border:1px solid #fecdd3}
 .m-alert.ok{display:block;background:#d1fae5;color:#065f46;border:1px solid #a7f3d0}
@@ -433,48 +476,123 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
   </form>
 </div>
 
-<!-- Executive Sheet & Dashboard Settings Modal -->
+<!-- Admin Settings & User Access Modal -->
 <div class="modal-wrap" id="settingsModal">
   <div class="modal-card">
     <div class="m-hd">
-      <h3><span>&#9881;</span> Dashboard &amp; Sheet Settings</h3>
+      <h3><span>&#9881;</span> Admin Console &mdash; Sheets &amp; Users</h3>
       <button type="button" class="m-close" id="closeSettings" aria-label="Close settings">&times;</button>
     </div>
-    <form class="m-body" id="settingsForm">
-      <p class="m-desc">Changes are automatically saved to the server's <code>.env</code> file and hot-reloaded in RAM instantly without restarting the server.</p>
-      
-      <div class="m-field">
-        <label for="setSheetId">Google Spreadsheet ID</label>
-        <div class="m-inp-row">
-          <input type="text" id="setSheetId" placeholder="1CKMXX2oa7RNiN8c_1u3uGbXjHcxdba1SGu5Is_9iejw" required spellcheck="false">
-          <button type="button" class="btn" id="btnInspectTabs" title="Fetch tabs from Google Sheets">Inspect Tabs</button>
-        </div>
-      </div>
+    <div class="m-tabs">
+      <button type="button" class="m-tab on" data-mtab="sheets">&#128196; Sheets &amp; Sync</button>
+      <button type="button" class="m-tab" data-mtab="users">&#128101; Users &amp; Sheet Access</button>
+    </div>
 
-      <div class="m-info-box" id="setInfoBox">
-        <div><b>Connected Sheet:</b> <span id="setBookTitle">Loading…</span></div>
-        <div style="margin-top:3px"><b>Total Active Leads:</b> <span id="setTotalRows">0</span> leads loaded in memory</div>
-      </div>
+    <div class="m-body">
+      <!-- PANEL 1: SHEETS & SYNC -->
+      <div class="m-panel on" id="mp-sheets">
+        <p class="m-desc">All sheet configurations and user permissions are stored in <code>MySQL</code> and hot-reloaded instantly without editing <code>.env</code> or restarting PM2.</p>
 
-      <div class="m-field">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <label>Visible Sheet Tabs (ONLY_TABS)</label>
-          <div style="display:flex;gap:6px">
-            <button type="button" class="btn" id="btnSelectAllTabs" style="padding:2px 8px;font-size:11px">All</button>
-            <button type="button" class="btn" id="btnClearAllTabs" style="padding:2px 8px;font-size:11px">None</button>
+        <div class="m-field">
+          <label for="setSheetId">Google Spreadsheet ID</label>
+          <div class="m-inp-row">
+            <input type="text" id="setSheetId" placeholder="1CKMXX2oa7RNiN8c_1u3uGbXjHcxdba1SGu5Is_9iejw" required spellcheck="false">
+            <button type="button" class="btn" id="btnInspectTabs" title="Scan tabs from Google Sheets">Scan Tabs</button>
           </div>
         </div>
-        <div class="tabs-chk-grid" id="setTabsList">
-          <div style="color:var(--muted);font-size:12px">Loading available tabs…</div>
+
+        <div class="m-info-box" id="setInfoBox">
+          <div><b>Connected Sheet:</b> <span id="setBookTitle">Loading…</span></div>
+          <div><b>Active Leads:</b> <span id="setTotalRows">0</span></div>
+          <div><b>Database:</b> <span id="setDbStatus">Checking…</span></div>
         </div>
-        <small style="color:var(--muted);font-size:11px">If no specific tabs are checked, all visible tabs in the Google Sheet will be included.</small>
+
+        <div class="m-inp-row" style="align-items:center">
+          <label class="m-toggle" style="flex:1">
+            <input type="checkbox" id="setAutoDiscover" checked>
+            <span>Auto-show newly added Google Sheet tabs to Admins (hidden from regular users until assigned)</span>
+          </label>
+          <select id="setSyncInterval" class="m-inp" style="flex:0 0 135px;min-width:135px" title="Auto-sync interval">
+            <option value="5000">Sync: 5s</option>
+            <option value="10000" selected>Sync: 10s</option>
+            <option value="15000">Sync: 15s</option>
+            <option value="30000">Sync: 30s</option>
+          </select>
+        </div>
+
+        <div class="m-field">
+          <label for="manualSheetName">Add / Define Sheet Tab Name in Database</label>
+          <div class="m-inp-row">
+            <input type="text" id="manualSheetName" placeholder="e.g. Golden Visa WS (exact Google Sheet tab name)" spellcheck="false">
+            <button type="button" class="btn" id="btnAddManualSheet">+ Add Sheet</button>
+          </div>
+        </div>
+
+        <div class="m-field">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <label>Configured &amp; Discovered Sheet Tabs</label>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn btn-xs" id="btnSelectAllTabs">Enable All</button>
+              <button type="button" class="btn btn-xs" id="btnClearAllTabs">Disable All</button>
+            </div>
+          </div>
+          <div class="sheet-cfg-list" id="setTabsList">
+            <div style="color:var(--muted);font-size:12px">Loading configured tabs…</div>
+          </div>
+          <small style="color:var(--muted);font-size:11px">Enabled tabs appear for Admins immediately. Regular users only see tabs assigned to them under <b>Users &amp; Sheet Access</b>.</small>
+        </div>
+
+        <div class="m-alert" id="setAlert"></div>
       </div>
 
-      <div class="m-alert" id="setAlert"></div>
-    </form>
-    <div class="m-foot">
-      <button type="button" class="btn" id="cancelSettings">Cancel</button>
-      <button type="button" class="btn pri" id="btnSaveSettings">Save &amp; Hot-Reload &rarr;</button>
+      <!-- PANEL 2: USERS & SHEET ACCESS -->
+      <div class="m-panel" id="mp-users">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <p class="m-desc" style="flex:1">Create dashboard logins and assign exact Google Sheet tab(s) each user is allowed to view.</p>
+          <button type="button" class="btn pri btn-xs" id="btnOpenNewUser">+ Add User</button>
+        </div>
+
+        <div class="usr-form-box" id="usrFormBox">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <b id="usrFormTitle" style="font-size:13.5px">Add New User</b>
+            <button type="button" class="btn btn-xs" id="btnCancelUsrForm">Cancel</button>
+          </div>
+          <input type="hidden" id="usrEditId">
+          <div class="usr-grid">
+            <div class="m-field"><label for="usrName">Full Name</label><input class="m-inp" type="text" id="usrName" placeholder="e.g. Fahad Khan"></div>
+            <div class="m-field"><label for="usrEmail">Email (Login)</label><input class="m-inp" type="email" id="usrEmail" placeholder="fahad@brightstone.ae"></div>
+            <div class="m-field"><label for="usrPass">Password <small id="usrPassHint" style="text-transform:none;font-weight:500">(min 6 chars)</small></label><input class="m-inp" type="password" id="usrPass" placeholder="Enter password"></div>
+            <div class="m-field">
+              <label for="usrRole">Role</label>
+              <select class="m-inp" id="usrRole">
+                <option value="user">User (Specific Sheets Only)</option>
+                <option value="admin">Admin (All Sheets + Admin Console)</option>
+              </select>
+            </div>
+          </div>
+          <label class="m-toggle" style="padding:7px 11px">
+            <input type="checkbox" id="usrActive" checked>
+            <span>Account Active (uncheck to immediately revoke login access)</span>
+          </label>
+          <div class="m-field" id="usrSheetsWrap">
+            <label>Allowed Sheet Tabs for this User</label>
+            <div class="tabs-chk-grid" id="usrSheetsGrid"></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px">
+            <button type="button" class="btn pri btn-xs" id="btnSaveUser">Save User</button>
+          </div>
+        </div>
+
+        <div class="m-alert" id="usrAlert"></div>
+        <div class="usr-list" id="usrList">
+          <div style="color:var(--muted);font-size:12px;padding:10px">Loading users…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="m-foot" id="settingsFoot">
+      <button type="button" class="btn" id="cancelSettings">Close</button>
+      <button type="button" class="btn pri" id="btnSaveSettings">Save Sheets &amp; Sync &rarr;</button>
     </div>
   </div>
 </div>
@@ -482,10 +600,11 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 <header>
   <img class="logo" src="https://docman.ae/docman-logo-light.png" alt="Docman" onerror="this.style.display='none'">
   <div class="hright">
+    <span class="user-pill" id="userPill" style="display:none"></span>
     <span class="hdate" id="hdate"></span>
     <button class="rbtn" id="themeBtn" aria-label="Toggle Dark/Light Theme" title="Toggle Dark / Light Mode">&#9790;</button>
     <button class="rbtn" id="refresh" aria-label="Refresh now" title="Refresh now">&#8635;</button>
-    <button class="rbtn" id="settingsBtn" aria-label="Dashboard Settings" title="Sheet &amp; Dashboard Settings">&#9881;</button>
+    <button class="rbtn" id="settingsBtn" aria-label="Admin Settings &amp; Users" title="Admin Console: Sheets &amp; Users" style="display:none">&#9881;</button>
     <button class="rbtn" id="logoutBtn" aria-label="Sign out" title="Sign out">&#10162;</button>
     <div class="live">
       <select id="f-book" aria-label="Spreadsheet" style="display:none"></select>
@@ -502,6 +621,10 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 
 <main>
   <div id="err"></div>
+  <div class="no-access-box" id="noAccessBox">
+    <h3>No Sheets Assigned Yet</h3>
+    <p>Your account is active, but no Google Sheet tabs have been assigned to you yet. Please ask your Administrator to grant sheet access.</p>
+  </div>
 
   <nav class="tabs-wrap" id="tabBar" aria-label="Sheet tabs" style="display:none"></nav>
 
@@ -616,14 +739,20 @@ html.dark .auth-inp-w input:focus{background:#111c30;border-color:#38bdf8}
 
 <script>
 /*__INIT_DATA__*/
-const REFRESH_MS = 8000, PAGE = 20, CK = 'sd_cache_v20';
-const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms
+const REFRESH_MS = 8000, PAGE = 20, CK_BASE = 'sd_cache_v21';
+const SERVER_AUTH = !!window.__SERVER_AUTH__;
+let CURRENT_USER = window.__USER__ || null;
+const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms (Apps Script fallback)
 const AUTH_USER = 'farhan@brightstone.ae', AUTH_PASS = 'Admin@123@docman';
 const MO_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MO_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Su','Mo','Tu','We','Th','Fr','Sa'];
 
+function cacheKey(){
+  return CK_BASE + (CURRENT_USER && CURRENT_USER.id ? ('_u' + CURRENT_USER.id) : '');
+}
 function isAuthed(){
+  if (SERVER_AUTH) return !!CURRENT_USER;
   try {
     const raw = localStorage.getItem(AUTH_KEY);
     if (!raw) return false;
@@ -632,6 +761,24 @@ function isAuthed(){
     localStorage.removeItem(AUTH_KEY);
   } catch (e) {}
   return false;
+}
+function applyUserUi(){
+  const pill = $('userPill'), setBtn = $('settingsBtn');
+  if (SERVER_AUTH && CURRENT_USER) {
+    const isAdmin = CURRENT_USER.role === 'admin';
+    if (pill) {
+      pill.style.display = 'inline-flex';
+      pill.title = CURRENT_USER.email + ' (' + CURRENT_USER.role + ')';
+      pill.innerHTML = esc(CURRENT_USER.name || CURRENT_USER.email) + '<span class="user-role' + (isAdmin ? ' admin' : '') + '">' + (isAdmin ? 'Admin' : 'User') + '</span>';
+    }
+    if (setBtn) setBtn.style.display = isAdmin ? 'grid' : 'none';
+  } else if (!SERVER_AUTH) {
+    if (pill) pill.style.display = 'none';
+    if (setBtn) setBtn.style.display = 'grid';
+  } else {
+    if (pill) pill.style.display = 'none';
+    if (setBtn) setBtn.style.display = 'none';
+  }
 }
 const SC = {Qualified:'#10b981',Closed:'#047857',Unqualified:'#e11d48',Pending:'#d97706',Inactive:'#64748b',Future:'#3b82f6','No status':'#cbd5e1'};
 const PAL = ['#0284c7','#2563eb','#10b981','#d97706','#7c3aed','#e11d48','#0891b2','#ea580c','#475569'];
@@ -1396,6 +1543,12 @@ function render(){
 /* ---------- loading: Works in both Google Apps Script AND Node.js / Express / Next.js ---------- */
 function load(d){
   ALL = ingest(d.sheets || []); sheetNames = (d.sheets || []).map(s => s.name);
+  if (F.sheet && sheetNames.indexOf(F.sheet) < 0) F.sheet = '';
+  const noAcc = $('noAccessBox');
+  if (noAcc) {
+    const showNoAcc = SERVER_AUTH && CURRENT_USER && CURRENT_USER.role !== 'admin' && sheetNames.length === 0;
+    noAcc.style.display = showNoAcc ? 'block' : 'none';
+  }
   refreshOptions(); schedule();
 }
 function status(cls, txt){ $('refresh').classList.toggle('spin', cls === 'sync'); $('dot').className = 'dot '+cls; $('liveTxt').textContent = txt; }
@@ -1421,7 +1574,7 @@ function handleDataSuccess(d){
   if ($('dot')) $('dot').title = 'Google Sheet connection live';
   if (d && !d.same && d.sheets){
     STAMP = d.stamp; load(d);
-    try { localStorage.setItem(CK, JSON.stringify({book:d.book,stamp:d.stamp,sheets:d.sheets})); } catch(e){}
+    try { localStorage.setItem(cacheKey(), JSON.stringify({book:d.book,stamp:d.stamp,sheets:d.sheets})); } catch(e){}
   }
   loadBookList();
   next();
@@ -1430,6 +1583,15 @@ function handleDataSuccess(d){
 function handleDataError(e){
   busy = false;
   const msg = String(e && e.message ? e.message : e);
+  if (/HTTP 401\b/i.test(msg)) {
+    CURRENT_USER = null;
+    applyUserUi();
+    clearTimeout(timer);
+    $('authErr').textContent = 'Your session expired. Please sign in again.';
+    $('authErr').style.display = 'block';
+    $('authGate').classList.remove('hide');
+    return;
+  }
   if (ALL.length > 0 || /HTTP 0\b/i.test(msg)) {
     status('sync', 'Reconnecting…');
     if (!ALL.length) {
@@ -1455,8 +1617,8 @@ function poll(){
     return;
   }
 
-  // Mode B: Running inside Node.js / Express.js / Next.js (/api/leads)
-  fetch('/api/leads?book=' + encodeURIComponent(BOOK) + '&stamp=' + encodeURIComponent(STAMP))
+  // Mode B: Running inside Node.js / Express.js (/api/leads with server-side RBAC)
+  fetch('/api/leads?book=' + encodeURIComponent(BOOK) + '&stamp=' + encodeURIComponent(STAMP), { credentials: 'same-origin' })
     .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(handleDataSuccess)
     .catch(handleDataError);
@@ -1465,43 +1627,39 @@ let timer; function next(){ clearTimeout(timer); timer = setTimeout(() => docume
 document.addEventListener('visibilitychange', () => { if (!document.hidden){ clearTimeout(timer); timer = setTimeout(poll, 600); } });
 
 function startDashboardData(){
-  // 1. Instant render from server-injected data (0 XHR needed on mobile!)
+  applyUserUi();
+  // 1. Instant render from server-injected data (already filtered for CURRENT_USER!)
   if (window.__INIT__ && window.__INIT__.sheets) {
     const d = window.__INIT__;
+    window.__INIT__ = null;
     BOOK = d.book || ''; STAMP = d.stamp || '';
     load(d);
     status('', 'Live · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
-    try { localStorage.setItem(CK, JSON.stringify({book:d.book,stamp:d.stamp,sheets:d.sheets})); } catch(e){}
+    try { localStorage.setItem(cacheKey(), JSON.stringify({book:d.book,stamp:d.stamp,sheets:d.sheets})); } catch(e){}
     loadBookList();
     next();
     return;
   }
 
-  // 2. Fallback to localStorage cache, then poll
+  // 2. Fallback to user-scoped localStorage cache, then poll
   try {
-    const c = JSON.parse(localStorage.getItem(CK) || 'null');
+    const c = JSON.parse(localStorage.getItem(cacheKey()) || 'null');
     if (c && c.sheets){ BOOK = c.book; STAMP = c.stamp; load(c); status('sync','Updating'); }
   } catch(e){}
   poll();
 }
 
-/* ---------- Dynamic Sheet & Dashboard Settings ---------- */
+/* ---------- Admin Console: DB-Backed Sheet Configs & Users / RBAC ---------- */
 let currentSettings = null;
+let cachedUsers = [];
+let activeModalTab = 'sheets';
 
-function renderSettingsTabs(availableTabs, selectedTabs) {
-  const list = $('setTabsList');
-  if (!availableTabs || !availableTabs.length) {
-    list.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px">No tabs found in this spreadsheet.</div>';
-    return;
-  }
-  const selLower = (selectedTabs || []).map(t => String(t).trim().toLowerCase());
-  list.innerHTML = availableTabs.map(t => {
-    const isChecked = selLower.length === 0 || selLower.includes(t.title.trim().toLowerCase());
-    return `<label class="tab-chk-item">
-      <input type="checkbox" name="onlyTab" value="${esc(t.title)}" ${isChecked ? 'checked' : ''}>
-      <span>${esc(t.title)}${t.hidden ? ' <small style="color:var(--muted)">(hidden)</small>' : ''}</span>
-    </label>`;
-  }).join('');
+function switchModalTab(tabName) {
+  activeModalTab = tabName;
+  document.querySelectorAll('.m-tab').forEach(b => b.classList.toggle('on', b.dataset.mtab === tabName));
+  document.querySelectorAll('.m-panel').forEach(p => p.classList.toggle('on', p.id === 'mp-' + tabName));
+  $('btnSaveSettings').style.display = tabName === 'sheets' ? '' : 'none';
+  if (tabName === 'users') loadUsers();
 }
 
 function showSetAlert(type, msg) {
@@ -1511,26 +1669,99 @@ function showSetAlert(type, msg) {
   el.textContent = msg;
 }
 
+function showUsrAlert(type, msg) {
+  const el = $('usrAlert');
+  if (!msg) { el.style.display = 'none'; el.className = 'm-alert'; return; }
+  el.className = 'm-alert ' + (type === 'err' ? 'err' : 'ok');
+  el.textContent = msg;
+}
+
+function buildMergedSheetList(data) {
+  const map = new Map();
+  ((data && data.sheetConfigs) || []).forEach(sc => {
+    const key = sc.sheetName.trim().toLowerCase();
+    map.set(key, {
+      sheetName: sc.sheetName,
+      gid: sc.gid,
+      enabled: !!sc.enabled,
+      lastRowCount: sc.lastRowCount || 0,
+      lastStatus: sc.lastStatus || (sc.enabled ? 'Enabled' : 'Disabled'),
+      hidden: false,
+      inLive: false
+    });
+  });
+  ((data && data.availableTabs) || []).forEach(t => {
+    const key = String(t.title || '').trim().toLowerCase();
+    if (!key) return;
+    if (map.has(key)) {
+      const existing = map.get(key);
+      existing.gid = t.gid;
+      existing.hidden = !!t.hidden;
+      existing.inLive = true;
+    } else {
+      map.set(key, {
+        sheetName: t.title,
+        gid: t.gid,
+        enabled: !t.hidden,
+        lastRowCount: 0,
+        lastStatus: t.hidden ? 'Hidden in Google Sheets' : 'New tab',
+        hidden: !!t.hidden,
+        inLive: true
+      });
+    }
+  });
+  return Array.from(map.values());
+}
+
+function renderSettingsTabs(rows) {
+  const list = $('setTabsList');
+  if (!rows || !rows.length) {
+    list.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px">No tabs found. Click "Scan Tabs" or add a sheet name above.</div>';
+    return;
+  }
+  list.innerHTML = rows.map(r => {
+    const stText = r.lastStatus || (r.enabled ? 'Enabled' : 'Disabled');
+    const stCls = /synced/i.test(stText) ? 'ok' : (/skip|empty|hidden/i.test(stText) ? 'warn' : (/not found/i.test(stText) ? 'err' : ''));
+    return `<div class="sheet-cfg-row">
+      <label class="sheet-cfg-l">
+        <input type="checkbox" name="cfgSheet" value="${esc(r.sheetName)}" data-gid="${r.gid != null ? r.gid : ''}" ${r.enabled ? 'checked' : ''}>
+        <span class="sheet-cfg-nm" title="${esc(r.sheetName)}">${esc(r.sheetName)}${r.hidden ? ' <small style="color:var(--muted)">(hidden)</small>' : ''}</span>
+      </label>
+      <div style="display:flex;align-items:center;gap:6px;flex:none">
+        <span class="sheet-st ${stCls}">${esc(stText)}</span>
+        ${!r.inLive ? `<button type="button" class="btn btn-xs btn-del" data-del-sheet="${esc(r.sheetName)}" title="Remove from DB">&times;</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
 async function openSettingsModal() {
   $('settingsModal').classList.add('open');
+  switchModalTab('sheets');
   showSetAlert('', '');
+  showUsrAlert('', '');
   $('setBookTitle').textContent = 'Loading…';
-  $('setTabsList').innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px">Fetching settings from server…</div>';
-  
+  $('setDbStatus').textContent = 'Checking…';
+  $('setTabsList').innerHTML = '<div style="color:var(--muted);font-size:12px;padding:8px">Fetching DB settings &amp; scanning Google Sheet…</div>';
+
   try {
-    const res = await fetch('/api/settings');
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const res = await fetch('/api/settings', { credentials: 'same-origin' });
     const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
     currentSettings = data;
     $('setSheetId').value = data.spreadsheetId || BOOK || '';
     $('setBookTitle').textContent = data.bookTitle || (data.spreadsheetId ? data.spreadsheetId.slice(0, 16) + '…' : 'Spreadsheet');
     $('setTotalRows').textContent = nf(data.totalRows || ALL.length || 0);
-    renderSettingsTabs(data.availableTabs, data.onlyTabs);
+    $('setAutoDiscover').checked = data.autoDiscoverTabs !== false;
+    $('setSyncInterval').value = String(data.syncIntervalMs || 10000);
+    $('setDbStatus').textContent = data.db && data.db.connected ? ('Connected (' + data.db.database + ')') : ('Disconnected' + (data.db && data.db.error ? ': ' + data.db.error : ''));
+    renderSettingsTabs(buildMergedSheetList(data));
   } catch (err) {
+    showSetAlert('err', 'Could not load settings: ' + err.message);
     $('setSheetId').value = BOOK || '';
-    $('setBookTitle').textContent = 'Standalone mode (using current sheet)';
-    $('setTotalRows').textContent = nf(ALL.length || 0);
-    renderSettingsTabs(sheetNames.map(n => ({ title: n })), []);
+    $('setBookTitle').textContent = 'Unavailable';
+    $('setDbStatus').textContent = 'Error';
+    $('setTabsList').innerHTML = '';
   }
 }
 
@@ -1542,34 +1773,92 @@ async function inspectSheetTabs() {
   const id = ($('setSheetId').value || '').trim();
   if (!id) { showSetAlert('err', 'Please enter a valid Google Spreadsheet ID first.'); return; }
   $('btnInspectTabs').disabled = true;
-  $('btnInspectTabs').textContent = 'Inspecting…';
+  $('btnInspectTabs').textContent = 'Scanning…';
   showSetAlert('', '');
   try {
     const res = await fetch('/api/settings/tabs', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ spreadsheetId: id })
     });
     const data = await res.json();
-    if (!res.ok || data.error) throw new Error(data.error || 'Failed to inspect spreadsheet');
+    if (!res.ok || data.error) throw new Error(data.error || 'Failed to scan spreadsheet');
     $('setBookTitle').textContent = data.bookTitle || 'Google Spreadsheet';
-    renderSettingsTabs(data.tabs, []);
-    showSetAlert('ok', `Found ${data.tabs.length} tabs in "${data.bookTitle || 'Spreadsheet'}".`);
+    const merged = buildMergedSheetList({
+      sheetConfigs: (currentSettings && currentSettings.spreadsheetId === id) ? currentSettings.sheetConfigs : [],
+      availableTabs: data.tabs
+    });
+    renderSettingsTabs(merged);
+    showSetAlert('ok', `Scanned ${data.tabs.length} tabs in "${data.bookTitle || 'Spreadsheet'}". Click "Save Sheets & Sync" to apply.`);
   } catch (err) {
-    showSetAlert('err', 'Failed to inspect sheet: ' + err.message);
+    showSetAlert('err', 'Failed to scan sheet: ' + err.message);
   } finally {
     $('btnInspectTabs').disabled = false;
-    $('btnInspectTabs').textContent = 'Inspect Tabs';
+    $('btnInspectTabs').textContent = 'Scan Tabs';
+  }
+}
+
+async function addManualSheet() {
+  const inp = $('manualSheetName');
+  const name = (inp.value || '').trim();
+  if (!name) { showSetAlert('err', 'Please enter a sheet tab name first.'); return; }
+  $('btnAddManualSheet').disabled = true;
+  showSetAlert('', '');
+  try {
+    const res = await fetch('/api/settings/sheets', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sheetName: name, enabled: true })
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Failed to add sheet');
+    inp.value = '';
+    currentSettings = data.settings;
+    renderSettingsTabs(buildMergedSheetList(data.settings));
+    $('setTotalRows').textContent = nf(data.settings.totalRows || 0);
+    showSetAlert('ok', `✓ Saved "${name}" to MySQL & synced! Refreshing dashboard…`);
+    STAMP = '';
+    clearTimeout(timer);
+    poll();
+  } catch (err) {
+    showSetAlert('err', err.message);
+  } finally {
+    $('btnAddManualSheet').disabled = false;
+  }
+}
+
+async function removeManualSheet(name) {
+  if (!confirm('Remove "' + name + '" from saved database sheet list?')) return;
+  try {
+    const res = await fetch('/api/settings/sheets', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sheetName: name })
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Failed to remove sheet');
+    currentSettings = data.settings;
+    renderSettingsTabs(buildMergedSheetList(data.settings));
+    STAMP = '';
+    clearTimeout(timer);
+    poll();
+  } catch (err) {
+    showSetAlert('err', err.message);
   }
 }
 
 async function saveSettings() {
   const id = ($('setSheetId').value || '').trim();
   if (!id) { showSetAlert('err', 'Spreadsheet ID cannot be empty.'); return; }
-  
-  const checked = Array.from(document.querySelectorAll('#setTabsList input[name="onlyTab"]:checked')).map(el => el.value);
-  const allCount = document.querySelectorAll('#setTabsList input[name="onlyTab"]').length;
-  const onlyTabs = (checked.length === allCount) ? [] : checked;
+
+  const sheets = Array.from(document.querySelectorAll('#setTabsList input[name="cfgSheet"]')).map(el => ({
+    sheetName: el.value,
+    gid: el.dataset.gid !== '' ? Number(el.dataset.gid) : null,
+    enabled: !!el.checked
+  }));
 
   $('btnSaveSettings').disabled = true;
   $('btnSaveSettings').textContent = 'Saving & Syncing…';
@@ -1578,31 +1867,197 @@ async function saveSettings() {
   try {
     const res = await fetch('/api/settings', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-admin-key': AUTH_PASS
-      },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         spreadsheetId: id,
-        onlyTabs: onlyTabs,
-        adminPass: AUTH_PASS
+        autoDiscoverTabs: $('setAutoDiscover').checked,
+        syncIntervalMs: Number($('setSyncInterval').value) || 10000,
+        sheets
       })
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || 'Failed to save settings');
 
+    currentSettings = data.settings;
     BOOK = id;
-    showSetAlert('ok', '✓ Saved to server .env & hot-reloaded! Updating dashboard…');
-    setTimeout(() => {
-      closeSettingsModal();
-      clearTimeout(timer);
-      poll();
-    }, 1100);
+    STAMP = '';
+    renderSettingsTabs(buildMergedSheetList(data.settings));
+    $('setTotalRows').textContent = nf(data.settings.totalRows || 0);
+    showSetAlert('ok', '✓ Saved to MySQL & synced immediately! Updating dashboard…');
+    clearTimeout(timer);
+    poll();
+    setTimeout(() => { closeSettingsModal(); }, 900);
   } catch (err) {
     showSetAlert('err', 'Error saving settings: ' + err.message);
   } finally {
     $('btnSaveSettings').disabled = false;
-    $('btnSaveSettings').textContent = 'Save & Hot-Reload →';
+    $('btnSaveSettings').textContent = 'Save Sheets & Sync →';
+  }
+}
+
+/* ---------- Users & Per-Sheet Access Management ---------- */
+function getAssignableSheetNames(extraNames) {
+  const set = new Set();
+  if (currentSettings) {
+    (currentSettings.sheetConfigs || []).forEach(s => { if (s.enabled) set.add(s.sheetName); });
+    (currentSettings.availableTabs || []).forEach(t => { if (!t.hidden && t.title) set.add(t.title); });
+  }
+  sheetNames.forEach(n => set.add(n));
+  (extraNames || []).forEach(n => { if (n) set.add(n); });
+  return Array.from(set).sort((a, b) => a.localeCompare(b));
+}
+
+function renderUserSheetCheckboxes(selectedList) {
+  const names = getAssignableSheetNames(selectedList);
+  const selNorm = new Set((selectedList || []).map(s => String(s).trim().toLowerCase()));
+  const grid = $('usrSheetsGrid');
+  if (!names.length) {
+    grid.innerHTML = '<div style="color:var(--muted);font-size:12px">No sheets configured yet. Scan tabs under Sheets &amp; Sync first.</div>';
+    return;
+  }
+  grid.innerHTML = names.map(nm => {
+    const chk = selNorm.has(nm.trim().toLowerCase()) ? 'checked' : '';
+    return `<label class="tab-chk-item"><input type="checkbox" name="usrSheet" value="${esc(nm)}" ${chk}><span>${esc(nm)}</span></label>`;
+  }).join('');
+}
+
+function toggleUserRoleSheets() {
+  const isAdmin = $('usrRole').value === 'admin';
+  $('usrSheetsWrap').style.display = isAdmin ? 'none' : 'flex';
+}
+
+function openUserForm(userObj) {
+  showUsrAlert('', '');
+  $('usrFormBox').classList.add('open');
+  if (userObj) {
+    $('usrFormTitle').textContent = 'Edit User: ' + userObj.name;
+    $('usrEditId').value = String(userObj.id);
+    $('usrName').value = userObj.name || '';
+    $('usrEmail').value = userObj.email || '';
+    $('usrPass').value = '';
+    $('usrPassHint').textContent = '(leave blank to keep current)';
+    $('usrRole').value = userObj.role === 'admin' ? 'admin' : 'user';
+    $('usrActive').checked = userObj.isActive !== false;
+    renderUserSheetCheckboxes(userObj.allowedSheets || []);
+  } else {
+    $('usrFormTitle').textContent = 'Add New User';
+    $('usrEditId').value = '';
+    $('usrName').value = '';
+    $('usrEmail').value = '';
+    $('usrPass').value = '';
+    $('usrPassHint').textContent = '(min 6 chars)';
+    $('usrRole').value = 'user';
+    $('usrActive').checked = true;
+    renderUserSheetCheckboxes([]);
+  }
+  toggleUserRoleSheets();
+  $('usrName').focus();
+}
+
+function closeUserForm() {
+  $('usrFormBox').classList.remove('open');
+}
+
+function renderUsersList(users) {
+  const wrap = $('usrList');
+  if (!users || !users.length) {
+    wrap.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:10px">No users found.</div>';
+    return;
+  }
+  wrap.innerHTML = users.map(u => {
+    const isAdmin = u.role === 'admin';
+    const chips = isAdmin
+      ? '<span class="usr-chip all">All Enabled Sheets</span>'
+      : ((u.allowedSheets && u.allowedSheets.length)
+        ? u.allowedSheets.map(s => `<span class="usr-chip">${esc(s)}</span>`).join('')
+        : '<span class="usr-chip none">No sheets assigned</span>');
+    const isSelf = CURRENT_USER && CURRENT_USER.id === u.id;
+    return `<div class="usr-card">
+      <div class="usr-meta">
+        <div class="usr-top">
+          <span class="usr-name">${esc(u.name)}</span>
+          <span class="sheet-st ${isAdmin ? 'ok' : ''}">${isAdmin ? 'Admin' : 'User'}</span>
+          ${!u.isActive ? '<span class="sheet-st err">Disabled</span>' : ''}
+          ${isSelf ? '<span class="sheet-st warn">You</span>' : ''}
+        </div>
+        <div class="usr-email">${esc(u.email)}</div>
+        <div class="usr-chips">${chips}</div>
+      </div>
+      <div class="usr-acts">
+        <button type="button" class="btn btn-xs" data-edit-usr="${u.id}">Edit</button>
+        ${!isSelf ? `<button type="button" class="btn btn-xs btn-del" data-del-usr="${u.id}">Delete</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function loadUsers() {
+  $('usrList').innerHTML = '<div style="color:var(--muted);font-size:12px;padding:10px">Loading users from MySQL…</div>';
+  try {
+    const res = await fetch('/api/users', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
+    cachedUsers = data.users || [];
+    renderUsersList(cachedUsers);
+  } catch (err) {
+    showUsrAlert('err', 'Failed to load users: ' + err.message);
+    $('usrList').innerHTML = '';
+  }
+}
+
+async function saveUserForm() {
+  const id = ($('usrEditId').value || '').trim();
+  const payload = {
+    name: ($('usrName').value || '').trim(),
+    email: ($('usrEmail').value || '').trim(),
+    password: $('usrPass').value || '',
+    role: $('usrRole').value,
+    isActive: $('usrActive').checked,
+    allowedSheets: Array.from(document.querySelectorAll('#usrSheetsGrid input[name="usrSheet"]:checked')).map(c => c.value)
+  };
+  if (!payload.name || !payload.email) { showUsrAlert('err', 'Please enter both name and email.'); return; }
+  if (!id && payload.password.length < 6) { showUsrAlert('err', 'Password must be at least 6 characters.'); return; }
+
+  $('btnSaveUser').disabled = true;
+  $('btnSaveUser').textContent = 'Saving…';
+  showUsrAlert('', '');
+  try {
+    const url = id ? ('/api/users/' + encodeURIComponent(id)) : '/api/users';
+    const res = await fetch(url, {
+      method: id ? 'PUT' : 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Failed to save user');
+    closeUserForm();
+    showUsrAlert('ok', id ? '✓ User updated successfully.' : '✓ New user created! They can log in immediately.');
+    await loadUsers();
+  } catch (err) {
+    showUsrAlert('err', err.message);
+  } finally {
+    $('btnSaveUser').disabled = false;
+    $('btnSaveUser').textContent = 'Save User';
+  }
+}
+
+async function deleteUserAccount(id) {
+  const u = cachedUsers.find(x => String(x.id) === String(id));
+  if (!confirm('Permanently delete user ' + (u ? u.email : '#' + id) + '?')) return;
+  showUsrAlert('', '');
+  try {
+    const res = await fetch('/api/users/' + encodeURIComponent(id), {
+      method: 'DELETE',
+      credentials: 'same-origin'
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || 'Failed to delete user');
+    showUsrAlert('ok', '✓ User deleted.');
+    await loadUsers();
+  } catch (err) {
+    showUsrAlert('err', err.message);
   }
 }
 
@@ -1614,9 +2069,31 @@ window.addEventListener('DOMContentLoaded', () => {
   $('closeSettings').onclick = closeSettingsModal;
   $('cancelSettings').onclick = closeSettingsModal;
   $('btnInspectTabs').onclick = inspectSheetTabs;
+  $('btnAddManualSheet').onclick = addManualSheet;
   $('btnSaveSettings').onclick = saveSettings;
-  $('btnSelectAllTabs').onclick = () => document.querySelectorAll('#setTabsList input[name="onlyTab"]').forEach(c => c.checked = true);
-  $('btnClearAllTabs').onclick = () => document.querySelectorAll('#setTabsList input[name="onlyTab"]').forEach(c => c.checked = false);
+  $('btnSelectAllTabs').onclick = () => document.querySelectorAll('#setTabsList input[name="cfgSheet"]').forEach(c => c.checked = true);
+  $('btnClearAllTabs').onclick = () => document.querySelectorAll('#setTabsList input[name="cfgSheet"]').forEach(c => c.checked = false);
+  $('setTabsList').addEventListener('click', e => {
+    const btn = e.target.closest('[data-del-sheet]');
+    if (btn) removeManualSheet(btn.dataset.delSheet);
+  });
+  document.querySelectorAll('.m-tab').forEach(btn => {
+    btn.onclick = () => switchModalTab(btn.dataset.mtab);
+  });
+  $('btnOpenNewUser').onclick = () => openUserForm(null);
+  $('btnCancelUsrForm').onclick = closeUserForm;
+  $('usrRole').onchange = toggleUserRoleSheets;
+  $('btnSaveUser').onclick = saveUserForm;
+  $('usrList').addEventListener('click', e => {
+    const ed = e.target.closest('[data-edit-usr]');
+    if (ed) {
+      const u = cachedUsers.find(x => String(x.id) === String(ed.dataset.editUsr));
+      if (u) openUserForm(u);
+      return;
+    }
+    const del = e.target.closest('[data-del-usr]');
+    if (del) deleteUserAccount(del.dataset.delUsr);
+  });
   $('f-book').addEventListener('change', e => { BOOK = e.target.value; STAMP = ''; F.sheet = ''; page = 0; clearTimeout(timer); poll(); });
 
   // Login Gate bindings
@@ -1624,33 +2101,80 @@ window.addEventListener('DOMContentLoaded', () => {
     const inp = $('authPass');
     inp.type = inp.type === 'password' ? 'text' : 'password';
   };
-  $('logoutBtn').onclick = () => {
-    try { localStorage.removeItem(AUTH_KEY); } catch(e){}
+  $('logoutBtn').onclick = async () => {
     clearTimeout(timer);
+    if (SERVER_AUTH) {
+      try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch(e){}
+      try { localStorage.removeItem(cacheKey()); } catch(e){}
+      CURRENT_USER = null;
+      ALL = []; sheetNames = []; STAMP = ''; F.sheet = '';
+      applyUserUi();
+    } else {
+      try { localStorage.removeItem(AUTH_KEY); } catch(e){}
+    }
     $('authPass').value = '';
+    $('authErr').style.display = 'none';
     $('authGate').classList.remove('hide');
     $('authUser').focus();
   };
-  $('authForm').addEventListener('submit', e => {
+  $('authForm').addEventListener('submit', async e => {
     e.preventDefault();
     const u = ($('authUser').value || '').trim().toLowerCase();
     const p = $('authPass').value || '';
+    const errEl = $('authErr');
+    const shake = msg => {
+      errEl.textContent = msg || 'Invalid email or password. Please try again.';
+      errEl.style.display = 'block';
+      const card = $('authForm');
+      card.classList.remove('shake');
+      void card.offsetWidth;
+      card.classList.add('shake');
+    };
+
+    if (SERVER_AUTH) {
+      const submitBtn = $('authForm').querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in…';
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: u, password: p })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.user) {
+          shake(data.error || 'Invalid email or password.');
+          return;
+        }
+        errEl.style.display = 'none';
+        CURRENT_USER = data.user;
+        ALL = []; sheetNames = []; STAMP = ''; F.sheet = '';
+        $('authGate').classList.add('hide');
+        startDashboardData();
+      } catch (err) {
+        shake('Unable to connect to server: ' + err.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Access Executive Dashboard →';
+      }
+      return;
+    }
+
+    // Apps Script standalone fallback
     if (u === AUTH_USER && p === AUTH_PASS) {
-      $('authErr').style.display = 'none';
+      errEl.style.display = 'none';
       try {
         localStorage.setItem(AUTH_KEY, JSON.stringify({ u: AUTH_USER, exp: Date.now() + AUTH_TTL_MS }));
       } catch(err){}
       $('authGate').classList.add('hide');
       startDashboardData();
     } else {
-      $('authErr').style.display = 'block';
-      const card = $('authForm');
-      card.classList.remove('shake');
-      void card.offsetWidth;
-      card.classList.add('shake');
+      shake('Invalid username or password. Please try again.');
     }
   });
 
+  applyUserUi();
   if (isAuthed()) {
     $('authGate').classList.add('hide');
     startDashboardData();

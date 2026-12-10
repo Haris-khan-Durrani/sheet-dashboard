@@ -1,15 +1,17 @@
 /**
  * Standalone Node.js + Express.js Server for Sales Executive Dashboard
- * - 100% independent of Google Apps Script
- * - Built-in 1-click OAuth2 Google Login (/auth/google) using GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET
- * - Also supports Google Service Account credentials
- * - Serves pre-injected dashboard HTML from RAM in <15ms
+ * - MySQL/MariaDB persistence for Sheet Configurations, Users, Sessions & Per-Sheet RBAC
+ * - Auto-discovers newly added Google Sheet tabs for Admins while keeping them restricted from regular users
+ * - Built-in 1-click OAuth2 Google Login (/auth/google) + Service Account support
+ * - Serves pre-filtered dashboard HTML from RAM in <15ms with strict server-side RBAC
  */
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const compression = require('compression');
+const db = require('./lib/db');
+const auth = require('./lib/auth');
 const {
   getCachedData,
   syncNow,
@@ -19,6 +21,8 @@ const {
   getHealthStatus,
   getSettings,
   updateSettings,
+  addSheetToDb,
+  removeSheetFromDb,
   fetchSpreadsheetTabs
 } = require('./lib/sheets-engine');
 
@@ -26,9 +30,10 @@ const PORT = Number(process.env.PORT) || 3000;
 const app = express();
 
 app.use(compression());
-app.use(express.json());
+app.use(express.json({ limit: '2mb' }));
 
-// 1-Click OAuth2 Login Route (when using GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET)
+/* ==================== GOOGLE OAUTH ROUTES ==================== */
+
 app.get('/auth/google', (req, res) => {
   const url = getOAuthConsentUrl();
   if (!url) {
@@ -37,7 +42,6 @@ app.get('/auth/google', (req, res) => {
   res.redirect(url);
 });
 
-// OAuth2 Callback Route - saves refresh token automatically to .tokens.json
 app.get('/auth/google/callback', async (req, res) => {
   try {
     if (!req.query.code) throw new Error('No OAuth code received from Google');
@@ -48,12 +52,65 @@ app.get('/auth/google/callback', async (req, res) => {
   }
 });
 
-// Live Polling REST API (<5ms from RAM)
-app.get('/api/leads', async (req, res) => {
+/* ==================== USER AUTH ROUTES ==================== */
+
+app.post('/api/auth/login', async (req, res) => {
   try {
-    const data = await getCachedData(req.query.stamp || '');
     res.setHeader('Cache-Control', 'no-store');
-    res.json(data);
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Please enter both email and password.' });
+    }
+    const user = await db.getUserByEmail(email);
+    if (!user || !db.verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+    if (!user.isActive) {
+      return res.status(403).json({ error: 'Your account has been disabled. Please contact your administrator.' });
+    }
+    const sess = await db.createSession(user.id, auth.SESSION_DAYS);
+    auth.setSessionCookie(res, sess.token);
+    res.json({
+      ok: true,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        allowedSheets: user.allowedSheets
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Login failed: ' + err.message });
+  }
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    const token = auth.getSessionToken(req);
+    if (token) await db.deleteSession(token);
+  } catch (e) {}
+  auth.clearSessionCookie(res);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const user = await auth.resolveRequestUser(req);
+  if (!user) return res.json({ authenticated: false, user: null });
+  res.json({ authenticated: true, user });
+});
+
+/* ==================== PROTECTED LEADS DATA API ==================== */
+
+// Live Polling REST API (<5ms from RAM, strictly filtered per user's assigned sheets)
+app.get('/api/leads', auth.requireAuth, async (req, res) => {
+  try {
+    const rawData = await getCachedData('');
+    const filtered = auth.filterPayloadForUser(rawData, req.user, String(req.query.stamp || ''));
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(filtered);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -66,8 +123,9 @@ app.get('/api/health', (req, res) => {
   res.status(health.status === 'healthy' ? 200 : 503).json(health);
 });
 
-// Dynamic Settings API
-app.get('/api/settings', async (req, res) => {
+/* ==================== ADMIN SETTINGS & SHEET CONFIG APIs ==================== */
+
+app.get('/api/settings', auth.requireAdmin, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     const settings = await getSettings();
@@ -77,8 +135,7 @@ app.get('/api/settings', async (req, res) => {
   }
 });
 
-// Preview tabs for a new spreadsheet ID
-app.post('/api/settings/tabs', async (req, res) => {
+app.post('/api/settings/tabs', auth.requireAdmin, async (req, res) => {
   try {
     res.setHeader('Cache-Control', 'no-store');
     const { spreadsheetId } = req.body || {};
@@ -89,13 +146,8 @@ app.post('/api/settings/tabs', async (req, res) => {
   }
 });
 
-// Save settings to .env and hot-reload in RAM
-app.post('/api/settings', async (req, res) => {
+app.post('/api/settings', auth.requireAdmin, async (req, res) => {
   try {
-    const adminPass = req.headers['x-admin-key'] || (req.body && req.body.adminPass);
-    if (adminPass !== 'Admin@123@docman') {
-      return res.status(401).json({ error: 'Unauthorized: Invalid executive credentials.' });
-    }
     const updated = await updateSettings(req.body || {});
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, settings: updated });
@@ -104,16 +156,83 @@ app.post('/api/settings', async (req, res) => {
   }
 });
 
-// Instant Webhook Trigger (Allows Google Apps Script onEdit trigger to force sync in <1s)
+app.post('/api/settings/sheets', auth.requireAdmin, async (req, res) => {
+  try {
+    const { sheetName, enabled } = req.body || {};
+    const updated = await addSheetToDb(sheetName, enabled !== false);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, settings: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/settings/sheets', auth.requireAdmin, async (req, res) => {
+  try {
+    const sheetName = (req.body && req.body.sheetName) || req.query.sheetName;
+    const updated = await removeSheetFromDb(sheetName);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, settings: updated });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/* ==================== ADMIN USER MANAGEMENT APIs ==================== */
+
+app.get('/api/users', auth.requireAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const users = await db.listUsers();
+    res.json({ users });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/users', auth.requireAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = await db.createUser(req.body || {});
+    res.status(201).json({ ok: true, user });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.put('/api/users/:id', auth.requireAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = await db.updateUser(req.params.id, req.body || {}, req.user.id);
+    res.json({ ok: true, user });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.delete('/api/users/:id', auth.requireAdmin, async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    await db.deleteUser(req.params.id, req.user.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+/* ==================== INSTANT SYNC WEBHOOK ==================== */
+
 app.all('/api/sync', async (req, res) => {
   try {
-    await syncNow();
+    await syncNow(true);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, health: getHealthStatus() });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
 });
+
+/* ==================== MAIN DASHBOARD ROUTE ==================== */
 
 function resolveHtmlPath() {
   const candidates = [
@@ -128,11 +247,9 @@ function resolveHtmlPath() {
   return path.join(__dirname, '..', 'Index.html');
 }
 
-// Main Executive Dashboard Route
 app.get('/', async (req, res) => {
   try {
     const authState = getGoogleAuth();
-    // If Client ID & Secret are set in .env, but the user hasn't clicked "Connect Google" yet:
     if (!authState.ready && authState.mode === 'oauth2_needs_consent') {
       return res.send(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Connect Google Sheet</title>
         <style>body{font:15px system-ui,sans-serif;background:#072a44;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}
@@ -145,9 +262,19 @@ app.get('/', async (req, res) => {
 
     const htmlPath = resolveHtmlPath();
     let html = fs.readFileSync(htmlPath, 'utf8');
-    const initData = await getCachedData('');
-    const safeJson = JSON.stringify(initData).replace(/<\//g, '<\\/');
-    html = html.replace('/*__INIT_DATA__*/', 'window.__INIT__ = ' + safeJson + ';');
+
+    const user = await auth.resolveRequestUser(req);
+    let initData = null;
+    if (user) {
+      const rawData = await getCachedData('');
+      initData = auth.filterPayloadForUser(rawData, user, '');
+    }
+
+    const safeInit = JSON.stringify(initData).replace(/<\//g, '<\\/');
+    const safeUser = JSON.stringify(user).replace(/<\//g, '<\\/');
+    const bootScript = `window.__SERVER_AUTH__ = true; window.__USER__ = ${safeUser}; window.__INIT__ = ${safeInit};`;
+    html = html.replace('/*__INIT_DATA__*/', bootScript);
+
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
@@ -158,9 +285,18 @@ app.get('/', async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  const authState = getGoogleAuth();
+app.listen(PORT, async () => {
   console.log(`\n🚀 Sales Executive Dashboard running at: http://localhost:${PORT}`);
+  try {
+    await db.initDb();
+    const st = db.getDbStatus();
+    console.log(`🗄️  MySQL connected: ${st.database} @ ${st.host}`);
+  } catch (err) {
+    console.error(`❌ MySQL connection failed: ${err.message}`);
+    console.error(`   Check DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME in next-dashboard/.env`);
+  }
+
+  const authState = getGoogleAuth();
   if (authState.mode === 'oauth2_needs_consent') {
     console.log(`🔑 First-time OAuth setup: Open http://localhost:${PORT}/auth/google in your browser to connect your Google account.\n`);
   } else if (!authState.ready) {

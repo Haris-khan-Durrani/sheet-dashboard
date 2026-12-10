@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { google } = require('googleapis');
 const AdmZip = require('adm-zip');
+const db = require('./db');
 
 function getEnvFilePath() {
   const candidates = [
@@ -47,13 +48,36 @@ if (!globalThis.__DOCMAN_STATE__) {
 }
 const state = globalThis.__DOCMAN_STATE__;
 
-function getConfig() {
+function getEnvFallbackConfig() {
   return {
     spreadsheetId: (process.env.SPREADSHEET_ID || '1CKMXX2oa7RNiN8c_1u3uGbXjHcxdba1SGu5Is_9iejw').trim(),
     onlyTabs: (process.env.ONLY_TABS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
     ignoreTabs: (process.env.IGNORE_TABS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
-    syncIntervalMs: Number(process.env.SYNC_INTERVAL_MS) || 10000
+    syncIntervalMs: Number(process.env.SYNC_INTERVAL_MS) || 10000,
+    autoDiscoverTabs: true,
+    configVersion: 1,
+    sheetConfigs: [],
+    usingDb: false
   };
+}
+
+async function getConfig() {
+  try {
+    const dbSet = await db.getDbSettings();
+    const sheetConfigs = await db.getSheetConfigs(dbSet.spreadsheetId);
+    return {
+      spreadsheetId: dbSet.spreadsheetId,
+      syncIntervalMs: dbSet.syncIntervalMs,
+      autoDiscoverTabs: dbSet.autoDiscoverTabs,
+      configVersion: dbSet.configVersion,
+      sheetConfigs,
+      onlyTabs: sheetConfigs.filter(s => s.enabled).map(s => s.sheetName.trim().toLowerCase()),
+      ignoreTabs: (process.env.IGNORE_TABS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
+      usingDb: true
+    };
+  } catch (e) {
+    return getEnvFallbackConfig();
+  }
 }
 
 function getGoogleAuth() {
@@ -132,7 +156,7 @@ async function handleOAuthCallback(code) {
  * Serves dashboard data directly from shared RAM (<5ms).
  */
 async function getCachedData(knownStamp = '') {
-  const cfg = getConfig();
+  const cfg = await getConfig();
   const authState = getGoogleAuth();
   if (!authState.ready) {
     return {
@@ -158,19 +182,19 @@ async function getCachedData(knownStamp = '') {
   };
 }
 
-async function syncNow() {
+async function syncNow(force = false) {
   if (state.syncing) {
     // If another route already started syncing, wait briefly for it to populate RAM
-    while (state.syncing && !state.memoryCache.stamp) {
+    while (state.syncing && (!state.memoryCache.stamp || force)) {
       await new Promise(r => setTimeout(r, 150));
     }
-    return;
+    if (!force) return;
   }
   const authState = getGoogleAuth();
   if (!authState.ready) return;
   state.syncing = true;
   try {
-    const cfg = getConfig();
+    const cfg = await getConfig();
     const drive = google.drive({ version: 'v3', auth: authState.auth });
     const sheetsApi = google.sheets({ version: 'v4', auth: authState.auth });
 
@@ -189,11 +213,11 @@ async function syncNow() {
       .map(c => c.modifiedTime || '')
       .sort()
       .pop() || '';
-    const baseStamp = `${fileMeta.data.modifiedTime}:${cfg.onlyTabs.join('|')}:${latestCommentTime}`;
+    const baseStamp = `${cfg.spreadsheetId}:v${cfg.configVersion}:${fileMeta.data.modifiedTime}:${latestCommentTime}`;
     const hasCoords = Object.keys(state.xlsxCommentCache.cellMap || {}).length > 0;
     const newStamp = baseStamp + (hasCoords ? ':cm' : '');
 
-    if (newStamp === state.memoryCache.stamp && state.memoryCache.sheets.length) {
+    if (!force && newStamp === state.memoryCache.stamp && state.memoryCache.sheets.length) {
       state.memoryCache.updatedAt = Date.now();
       return;
     }
@@ -300,19 +324,60 @@ async function readSheetsViaApi(sheetsApi, cfg) {
     fields: 'sheets(properties(sheetId,title,hidden))'
   });
 
-  const targetTabs = [];
-  ((meta.data && meta.data.sheets) || []).forEach(s => {
+  const liveTabs = ((meta.data && meta.data.sheets) || []).map(s => {
     const p = s.properties || {};
-    const title = String(p.title || '');
-    const norm = title.trim().toLowerCase();
-    if (cfg.onlyTabs.length) {
-      if (cfg.onlyTabs.includes(norm)) targetTabs.push({ title, gid: p.sheetId });
-    } else {
-      if (!p.hidden && !cfg.ignoreTabs.includes(norm)) targetTabs.push({ title, gid: p.sheetId });
-    }
+    return {
+      title: String(p.title || ''),
+      gid: p.sheetId,
+      hidden: !!p.hidden
+    };
   });
 
-  if (!targetTabs.length) return [];
+  let sheetConfigs = cfg.sheetConfigs || [];
+  if (cfg.usingDb) {
+    try {
+      const disc = await db.syncSheetDiscovery(cfg.spreadsheetId, liveTabs, cfg.autoDiscoverTabs);
+      sheetConfigs = disc.configs;
+    } catch (e) {
+      console.warn('[SheetsEngine] DB sheet discovery warning:', e.message);
+    }
+  }
+
+  const targetTabs = [];
+  const liveByNorm = {};
+  liveTabs.forEach(t => { liveByNorm[t.title.trim().toLowerCase()] = t; });
+
+  if (cfg.usingDb && sheetConfigs.length) {
+    const enabledConfigs = sheetConfigs.filter(sc => sc.enabled);
+    enabledConfigs.forEach(sc => {
+      const norm = sc.sheetName.trim().toLowerCase();
+      const live = liveByNorm[norm];
+      if (live) {
+        targetTabs.push({ title: live.title, gid: live.gid, configName: sc.sheetName });
+      }
+    });
+  } else {
+    liveTabs.forEach(t => {
+      const norm = t.title.trim().toLowerCase();
+      if (cfg.onlyTabs.length) {
+        if (cfg.onlyTabs.includes(norm)) targetTabs.push({ title: t.title, gid: t.gid });
+      } else {
+        if (!t.hidden && !cfg.ignoreTabs.includes(norm)) targetTabs.push({ title: t.title, gid: t.gid });
+      }
+    });
+  }
+
+  if (!targetTabs.length) {
+    if (cfg.usingDb && sheetConfigs.length) {
+      const stats = sheetConfigs.map(sc => ({
+        sheetName: sc.sheetName,
+        rowCount: 0,
+        status: !sc.enabled ? 'Disabled' : (liveByNorm[sc.sheetName.trim().toLowerCase()] ? 'Pending' : 'Not found in spreadsheet')
+      }));
+      db.updateSheetSyncStats(cfg.spreadsheetId, stats).catch(() => {});
+    }
+    return [];
+  }
 
   // Read values AND cell notes for all target tabs in ONE single API call (up to 60 columns A-BH and 2500 rows per tab)
   const ranges = targetTabs.map(t => `'${t.title.replace(/'/g, "''")}'!A1:BH2500`);
@@ -359,12 +424,19 @@ async function readSheetsViaApi(sheetsApi, cfg) {
   }
 
   const out = [];
+  const syncStats = [];
   targetTabs.forEach((tab, idx) => {
     const grid = gridsByTab[idx] || [];
     const nGrid = notesByTab[idx] || [];
-    if (grid.length < 2) return;
+    if (grid.length < 2) {
+      syncStats.push({ sheetName: tab.configName || tab.title, rowCount: 0, status: 'Empty sheet' });
+      return;
+    }
     const hdr = findHeader(grid);
-    if (!hdr) return;
+    if (!hdr) {
+      syncStats.push({ sheetName: tab.configName || tab.title, rowCount: 0, status: 'Skipped: missing Date, Client Name & Status columns' });
+      return;
+    }
 
     const c = hdr.cols, rows = [], labels = hdr.labels;
     const fcols = [];
@@ -431,6 +503,7 @@ async function readSheetsViaApi(sheetsApi, cfg) {
       rows.push(item);
     }
 
+    syncStats.push({ sheetName: tab.configName || tab.title, rowCount: rows.length, status: `Synced (${rows.length} leads)` });
     out.push({
       name: tab.title,
       gid: tab.gid,
@@ -440,6 +513,20 @@ async function readSheetsViaApi(sheetsApi, cfg) {
       fh: fcols.map(i => String(labels[i]).replace(/\s+/g, ' ').trim())
     });
   });
+
+  if (cfg.usingDb && sheetConfigs.length) {
+    const trackedNorm = new Set(syncStats.map(s => s.sheetName.trim().toLowerCase()));
+    sheetConfigs.forEach(sc => {
+      const norm = sc.sheetName.trim().toLowerCase();
+      if (trackedNorm.has(norm)) return;
+      if (!sc.enabled) {
+        syncStats.push({ sheetName: sc.sheetName, rowCount: sc.lastRowCount || 0, status: 'Disabled' });
+      } else if (!liveByNorm[norm]) {
+        syncStats.push({ sheetName: sc.sheetName, rowCount: 0, status: 'Not found in spreadsheet' });
+      }
+    });
+    db.updateSheetSyncStats(cfg.spreadsheetId, syncStats).catch(() => {});
+  }
 
   return out;
 }
@@ -619,9 +706,9 @@ function findHeader(grid) {
   for (let r = 0; r < limit; r++) {
     const h = grid[r].map(x => String(x).toUpperCase().replace(/\s+/g, ' ').trim());
     const find = fn => { for (let i = 0; i < h.length; i++) if (h[i] && fn(h[i])) return i; return -1; };
-    const date = find(x => x === 'DATE');
+    const date = find(x => x === 'DATE' || x === 'LEAD DATE' || x === 'INQUIRY DATE');
     const status = find(x => x.includes('LEAD STATUS') || x === 'STATUS');
-    const name = find(x => x.includes('CLIENT NAME') || x === 'NAME');
+    const name = find(x => x.includes('CLIENT NAME') || x.includes('CUSTOMER NAME') || x === 'NAME' || x === 'CLIENT');
     if (date > -1 && status > -1 && name > -1) {
       return {
         row: r,
@@ -674,60 +761,31 @@ function fmtDate(y, m, d) {
 }
 
 function getHealthStatus() {
-  const cfg = getConfig();
   const authState = getGoogleAuth();
   const sheets = state.memoryCache.sheets || [];
   const totalRows = sheets.reduce((sum, s) => sum + (s.rows ? s.rows.length : 0), 0);
+  const dbStatus = db.getDbStatus();
   return {
-    status: authState.ready ? (state.memoryCache.cerr ? 'degraded' : 'healthy') : 'unauthorized',
+    status: authState.ready && dbStatus.connected ? (state.memoryCache.cerr ? 'degraded' : 'healthy') : 'degraded',
     connected: authState.ready && !state.memoryCache.cerr,
-    spreadsheetId: cfg.spreadsheetId,
+    db: dbStatus,
+    spreadsheetId: state.memoryCache.book || process.env.SPREADSHEET_ID || '',
     authMode: authState.mode,
     tabsCount: sheets.length,
     tabs: sheets.map(s => ({ name: s.name, rows: (s.rows || []).length })),
     totalRows,
     lastSyncTime: state.memoryCache.updatedAt ? new Date(state.memoryCache.updatedAt).toISOString() : null,
-    syncIntervalMs: cfg.syncIntervalMs,
-    lastError: state.memoryCache.cerr || null,
+    syncIntervalMs: Number(process.env.SYNC_INTERVAL_MS) || 10000,
+    lastError: state.memoryCache.cerr || dbStatus.error || null,
     uptimeSeconds: Math.floor(process.uptime ? process.uptime() : 0)
   };
-}
-
-function getEnvFilePath() {
-  const candidates = [
-    path.join(__dirname, '..', '.env'),
-    path.join(process.cwd(), '.env'),
-    path.join(process.cwd(), 'next-dashboard', '.env')
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
-  }
-  return path.join(__dirname, '..', '.env');
-}
-
-function updateEnvFile(updates) {
-  const envPath = getEnvFilePath();
-  let content = '';
-  if (fs.existsSync(envPath)) {
-    content = fs.readFileSync(envPath, 'utf8');
-  }
-  for (const [key, val] of Object.entries(updates)) {
-    const strVal = String(val == null ? '' : val).trim();
-    process.env[key] = strVal;
-    const regex = new RegExp(`^${key}=.*$`, 'm');
-    if (regex.test(content)) {
-      content = content.replace(regex, `${key}=${strVal}`);
-    } else {
-      content = (content ? content.trimEnd() + '\n' : '') + `${key}=${strVal}\n`;
-    }
-  }
-  fs.writeFileSync(envPath, content, 'utf8');
 }
 
 async function fetchSpreadsheetTabs(sheetId) {
   const authState = getGoogleAuth();
   if (!authState.ready) throw new Error('Google authentication is not ready. Please connect your Google account first.');
-  const id = sheetId || getConfig().spreadsheetId;
+  const cfg = await getConfig();
+  const id = (sheetId && String(sheetId).trim()) || cfg.spreadsheetId;
   const sheetsApi = google.sheets({ version: 'v4', auth: authState.auth });
   const meta = await sheetsApi.spreadsheets.get({
     spreadsheetId: id,
@@ -746,15 +804,21 @@ async function fetchSpreadsheetTabs(sheetId) {
 }
 
 async function getSettings() {
-  const cfg = getConfig();
+  const cfg = await getConfig();
   const authState = getGoogleAuth();
   let availableTabs = [];
   let bookTitle = '';
+  let sheetConfigs = cfg.sheetConfigs || [];
+
   try {
     if (authState.ready) {
       const res = await fetchSpreadsheetTabs(cfg.spreadsheetId);
       availableTabs = res.tabs;
       bookTitle = res.bookTitle;
+      if (cfg.usingDb) {
+        const disc = await db.syncSheetDiscovery(cfg.spreadsheetId, availableTabs, cfg.autoDiscoverTabs);
+        sheetConfigs = disc.configs;
+      }
     }
   } catch (e) {
     availableTabs = (state.memoryCache.sheets || []).map(s => ({ title: s.name, gid: 0, hidden: false }));
@@ -762,11 +826,14 @@ async function getSettings() {
 
   return {
     spreadsheetId: cfg.spreadsheetId,
-    bookTitle: bookTitle,
-    onlyTabs: cfg.onlyTabs,
-    ignoreTabs: cfg.ignoreTabs,
+    bookTitle,
     syncIntervalMs: cfg.syncIntervalMs,
+    autoDiscoverTabs: cfg.autoDiscoverTabs,
+    configVersion: cfg.configVersion,
+    sheetConfigs,
+    onlyTabs: sheetConfigs.filter(s => s.enabled).map(s => s.sheetName),
     availableTabs,
+    db: db.getDbStatus(),
     authMode: authState.mode,
     authReady: authState.ready,
     lastSyncTime: state.memoryCache.updatedAt ? new Date(state.memoryCache.updatedAt).toISOString() : null,
@@ -774,54 +841,80 @@ async function getSettings() {
   };
 }
 
-async function updateSettings(newSettings) {
-  const updates = {};
-  if (typeof newSettings.spreadsheetId === 'string' && newSettings.spreadsheetId.trim()) {
-    updates.SPREADSHEET_ID = newSettings.spreadsheetId.trim();
-  }
-  if (Array.isArray(newSettings.onlyTabs)) {
-    updates.ONLY_TABS = newSettings.onlyTabs.map(t => String(t).trim()).filter(Boolean).join(',');
-  } else if (typeof newSettings.onlyTabs === 'string') {
-    updates.ONLY_TABS = newSettings.onlyTabs.trim();
-  }
-  if (newSettings.syncIntervalMs) {
-    const interval = Number(newSettings.syncIntervalMs);
-    if (!isNaN(interval) && interval >= 3000) {
-      updates.SYNC_INTERVAL_MS = String(interval);
-    }
-  }
-
-  updateEnvFile(updates);
-
-  // Clear in-memory caches and change stamp so next poll or sync repopulates completely
+async function resetCacheAndSync() {
+  const cfg = await getConfig();
   state.memoryCache = {
-    book: getConfig().spreadsheetId,
+    book: cfg.spreadsheetId,
     stamp: '',
     sheets: [],
     cerr: '',
     updatedAt: 0
   };
   state.xlsxCommentCache = { key: '', cellMap: {} };
+  await syncNow(true);
+}
 
-  // Trigger immediate sync
-  await syncNow();
+async function updateSettings(newSettings) {
+  const current = await db.getDbSettings();
+  const targetBook = (typeof newSettings.spreadsheetId === 'string' && newSettings.spreadsheetId.trim())
+    ? newSettings.spreadsheetId.trim()
+    : current.spreadsheetId;
 
+  await db.saveDbSettings({
+    spreadsheetId: targetBook,
+    syncIntervalMs: newSettings.syncIntervalMs,
+    autoDiscoverTabs: typeof newSettings.autoDiscoverTabs === 'boolean' ? newSettings.autoDiscoverTabs : undefined
+  });
+
+  if (Array.isArray(newSettings.sheets)) {
+    await db.saveSheetConfigsBulk(targetBook, newSettings.sheets);
+  } else if (Array.isArray(newSettings.onlyTabs)) {
+    // Backward compatibility with legacy onlyTabs array
+    const res = await fetchSpreadsheetTabs(targetBook).catch(() => ({ tabs: [] }));
+    const selLower = new Set(newSettings.onlyTabs.map(t => String(t).trim().toLowerCase()).filter(Boolean));
+    const bulk = (res.tabs || []).map(t => ({
+      sheetName: t.title,
+      gid: t.gid,
+      enabled: selLower.size === 0 ? !t.hidden : selLower.has(t.title.trim().toLowerCase())
+    }));
+    if (bulk.length) await db.saveSheetConfigsBulk(targetBook, bulk);
+  }
+
+  await resetCacheAndSync();
+  return getSettings();
+}
+
+async function addSheetToDb(sheetName, enabled = true) {
+  const current = await db.getDbSettings();
+  await db.addManualSheetConfig(current.spreadsheetId, sheetName, enabled);
+  await resetCacheAndSync();
+  return getSettings();
+}
+
+async function removeSheetFromDb(sheetName) {
+  const current = await db.getDbSettings();
+  await db.deleteSheetConfig(current.spreadsheetId, sheetName);
+  await resetCacheAndSync();
   return getSettings();
 }
 
 if (!state.timerStarted) {
   state.timerStarted = true;
   setInterval(() => { syncNow().catch(() => {}); }, Number(process.env.SYNC_INTERVAL_MS) || 10000).unref();
+  setInterval(() => { db.cleanupExpiredSessions().catch(() => {}); }, 6 * 60 * 60 * 1000).unref();
 }
 
 module.exports = {
   getCachedData,
   syncNow,
+  resetCacheAndSync,
   getGoogleAuth,
   getOAuthConsentUrl,
   handleOAuthCallback,
   getHealthStatus,
   getSettings,
   updateSettings,
+  addSheetToDb,
+  removeSheetFromDb,
   fetchSpreadsheetTabs
 };
