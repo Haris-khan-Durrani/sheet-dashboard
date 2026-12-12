@@ -214,7 +214,8 @@ async function syncNow(force = false) {
       .sort()
       .pop() || '';
     const baseStamp = `${cfg.spreadsheetId}:v${cfg.configVersion}:${fileMeta.data.modifiedTime}:${latestCommentTime}`;
-    const hasCoords = Object.keys(state.xlsxCommentCache.cellMap || {}).length > 0;
+    const cacheFresh = state.xlsxCommentCache.key && state.xlsxCommentCache.key.startsWith(`${cfg.spreadsheetId}:${fileMeta.data.modifiedTime}:`);
+    const hasCoords = cacheFresh && Object.keys(state.xlsxCommentCache.cellMap || {}).length > 0;
     const newStamp = baseStamp + (hasCoords ? ':cm' : '');
 
     if (!force && newStamp === state.memoryCache.stamp && state.memoryCache.sheets.length) {
@@ -228,10 +229,12 @@ async function syncNow(force = false) {
       fetchAllDriveComments(drive, cfg.spreadsheetId)
     ]);
 
-    // 3. Attach any already-cached cell comment coordinates immediately
+    // 3. Attach threaded comment coordinates ONLY when the cache matches the current spreadsheet modifiedTime
+    //    (prevents stale shifted coordinates from ever attaching to the wrong lead row after row inserts/deletes!).
+    //    Cell Notes are ALREADY attached accurately on exact rows directly from Sheets API values(note).
     const totalMsgs = commentsList.reduce((s, x) => s + 1 + (x.rp ? x.rp.length : 0), 0);
-    const xmKey = `${cfg.spreadsheetId}:${commentsList.length}:${totalMsgs}`;
-    if (state.xlsxCommentCache.cellMap && Object.keys(state.xlsxCommentCache.cellMap).length) {
+    const xmKey = `${cfg.spreadsheetId}:${fileMeta.data.modifiedTime}:${commentsList.length}:${totalMsgs}`;
+    if (state.xlsxCommentCache.key === xmKey && state.xlsxCommentCache.cellMap && Object.keys(state.xlsxCommentCache.cellMap).length) {
       attachCellComments(rawSheets, state.xlsxCommentCache.cellMap, commentsList);
     }
 
@@ -246,7 +249,7 @@ async function syncNow(force = false) {
       updatedAt: Date.now()
     };
 
-    // 4. If comment coordinates aren't cached for this comment count yet, fetch per-tab .xlsx in the background!
+    // 4. Refresh per-tab threaded comment coordinates in the background whenever the sheet or comments change
     if (commentsList.length > 0 && state.xlsxCommentCache.key !== xmKey && !state.xlsxSyncing) {
       refreshPerTabCommentCoordsInBackground(authState.auth, cfg, tabMeta, xmKey);
     }
@@ -270,8 +273,8 @@ async function refreshPerTabCommentCoordsInBackground(authClient, cfg, tabMeta, 
     const token = typeof tokenRes === 'string' ? tokenRes : (tokenRes && tokenRes.token);
     if (!token) return;
 
-    const mergedMap = Object.assign({}, state.xlsxCommentCache.cellMap || {});
-    // Export up to the first 6 visible tabs one by one using ?format=xlsx&gid=<sheetId>
+    // Build a fresh map for this spreadsheet snapshot (never carry over stale row coordinates!)
+    const freshMap = {};
     for (const tab of tabMeta.slice(0, 6)) {
       if (tab.gid == null) continue;
       const url = `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId}/export?format=xlsx&gid=${tab.gid}`;
@@ -285,7 +288,7 @@ async function refreshPerTabCommentCoordsInBackground(authClient, cfg, tabMeta, 
         if (res.ok) {
           const buf = Buffer.from(await res.arrayBuffer());
           const parsed = parseXlsxCommentsFromBuffer(buf, tab.name);
-          if (parsed[tab.name]) mergedMap[tab.name] = parsed[tab.name];
+          if (parsed[tab.name]) freshMap[tab.name] = parsed[tab.name];
         }
       } catch (e) {
         // Skip tab if export timed out
@@ -294,10 +297,10 @@ async function refreshPerTabCommentCoordsInBackground(authClient, cfg, tabMeta, 
       }
     }
 
-    state.xlsxCommentCache = { key: xmKey, cellMap: mergedMap };
+    state.xlsxCommentCache = { key: xmKey, cellMap: freshMap };
     // Force a fast re-attach on the next sync tick
     state.memoryCache.stamp = '';
-    await syncNow();
+    await syncNow(true);
   } catch (e) {
     console.warn('[SheetsEngine] Background comment coordinate sync warning:', e.message);
   } finally {
@@ -575,18 +578,94 @@ function parseXlsxCommentsFromBuffer(buffer, fallbackTabName) {
   const files = {};
   zip.getEntries().forEach(entry => {
     const n = entry.entryName;
-    if (/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/_rels\/[^\/]+\.rels|comments[^\/]*\.xml)$/.test(n)) {
+    if (/^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|worksheets\/_rels\/[^\/]+\.rels|comments[^\/]*\.xml|threadedComments\/[^\/]+\.xml|persons\/[^\/]+\.xml)$/.test(n)) {
       files[n] = entry.getData().toString('utf8');
     }
   });
   const attr = (tag, name) => { const m = tag.match(new RegExp('[ :]' + name + '="([^"]*)"')); return m ? m[1] : ''; };
   const dec = x => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n));
+  const norm = x => String(x || '').replace(/\s+/g, ' ').trim();
+
+  // Build personId -> displayName map from xl/persons/person.xml
+  const persons = {};
+  Object.keys(files).forEach(k => {
+    if (!/^xl\/persons\//.test(k)) return;
+    files[k].replace(/<(?:\w+:)?person\b([^>]*)>/g, (m, a) => {
+      const id = attr(' ' + a, 'id');
+      const name = dec(attr(' ' + a, 'displayName'));
+      if (id) persons[id] = name;
+      return m;
+    });
+  });
+
   const rels = {}, out = {};
   (files['xl/_rels/workbook.xml.rels'] || '').replace(/<Relationship\b[^>]*>/g, t => { rels[attr(t, 'Id')] = attr(t, 'Target'); return t; });
   (files['xl/workbook.xml'] || '').replace(/<sheet\b[^>]*>/g, t => {
     const name = dec(attr(t, 'name')) || fallbackTabName, file = (rels[attr(t, 'id')] || '').split('/').pop();
     const relXml = files['xl/worksheets/_rels/' + file + '.rels'];
     if (!file || !relXml) return t;
+
+    // 1. Prefer modern xl/threadedComments/*.xml (contains ONLY real Google Comments, NEVER Cell Notes!)
+    let foundThreaded = false;
+    relXml.replace(/<Relationship\b[^>]*>/g, r => {
+      if (!/\/threadedComments$/i.test(attr(r, 'Type'))) return r;
+      const targetFile = attr(r, 'Target').split('/').pop();
+      const xml = files['xl/threadedComments/' + targetFile];
+      if (!xml) return r;
+      foundThreaded = true;
+
+      const roots = {};
+      const rootOrder = [];
+      const repliesByParent = {};
+
+      xml.replace(/<(?:\w+:)?threadedComment\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?threadedComment>/g, (m, a, body) => {
+        const aPad = ' ' + a;
+        const ref = attr(aPad, 'ref');
+        const id = attr(aPad, 'id');
+        const parentId = attr(aPad, 'parentId');
+        const personId = attr(aPad, 'personId');
+        const dt = attr(aPad, 'dT');
+        const done = attr(aPad, 'done');
+        const tm = body.match(/<(?:\w+:)?text(?:\s[^>]*)?>([\s\S]*?)<\/(?:\w+:)?text>/);
+        const txt = norm(dec(tm ? tm[1] : '')).slice(0, 500);
+        if (!txt) return m;
+        const entry = {
+          ref,
+          id,
+          parentId,
+          done: done === '1' || done === 'true',
+          a: persons[personId] || '',
+          t: dt ? (dt.endsWith('Z') ? dt : dt + 'Z') : '',
+          c: txt
+        };
+        if (parentId) {
+          repliesByParent[parentId] = repliesByParent[parentId] || [];
+          repliesByParent[parentId].push(entry);
+        } else {
+          roots[id] = entry;
+          rootOrder.push(entry);
+        }
+        return m;
+      });
+
+      const byRef = {};
+      rootOrder.forEach(rt => {
+        if (rt.done) return; // skip resolved comments
+        const rps = (repliesByParent[rt.id] || []).map(x => ({ a: x.a, t: x.t, c: x.c }));
+        byRef[rt.ref] = byRef[rt.ref] || [];
+        byRef[rt.ref].push({ a: rt.a, t: rt.t, c: rt.c, rp: rps });
+      });
+
+      const list = Object.keys(byRef).map(ref => ({ ref, threaded: byRef[ref] }));
+      out[name] = list;
+      if (fallbackTabName && !out[fallbackTabName]) out[fallbackTabName] = list;
+      return r;
+    });
+
+    if (foundThreaded) return t;
+
+    // 2. Fallback to legacy xl/comments*.xml ONLY when no threadedComments XML exists,
+    //    and strictly skip plain Cell Notes (which have no -Author signature) & Excel placeholder stubs.
     relXml.replace(/<Relationship\b[^>]*>/g, r => {
       if (!/\/comments$/.test(attr(r, 'Type'))) return r;
       const xml = files['xl/' + attr(r, 'Target').split('/').pop()];
@@ -596,7 +675,10 @@ function parseXlsxCommentsFromBuffer(buffer, fallbackTabName) {
         const parts = [];
         body.replace(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g, (mm, x) => { parts.push(dec(x)); return mm; });
         const raw = parts.join('');
-        list.push({ ref: attr(' ' + a, 'ref'), text: raw, msgs: parseXlsxThread(raw) });
+        if (/^\s*\[Threaded comment\]/i.test(raw)) return m;
+        const msgs = parseXlsxThread(raw);
+        if (!msgs.some(x => x.a)) return m; // Plain cell note (already loaded via Sheets API values(note))
+        list.push({ ref: attr(' ' + a, 'ref'), text: raw, msgs });
         return m;
       });
       out[name] = list;
@@ -630,6 +712,21 @@ function attachCellComments(sheets, cellMap, list) {
       const m = String(c.ref).match(/^([A-Z]+)(\d+)$/); if (!m) return;
       let col = 0; m[1].split('').forEach(ch => { col = col * 26 + ch.charCodeAt(0) - 64; });
       const row = byRn[+m[2]]; if (!row) return;
+
+      // Direct modern threaded comments (exact ref, author, timestamp, replies — no fuzzy guessing!)
+      if (c.threaded && c.threaded.length) {
+        const colIdx = col - 1;
+        const pos = sh.fc.indexOf(colIdx);
+        if (pos > -1) {
+          row.cm = row.cm || {};
+          row.cm[pos] = (row.cm[pos] || []).concat(c.threaded);
+        } else {
+          row.co = row.co || [];
+          row.co.push({ h: sh.lb[colIdx] || '', i: c.threaded });
+        }
+        return;
+      }
+
       const msgs = c.msgs || [];
       const rowMs = row.d ? new Date(row.d + 'T00:00:00Z').getTime() : 0;
       cells.push({
@@ -642,6 +739,8 @@ function attachCellComments(sheets, cellMap, list) {
       });
     });
   });
+
+  if (!cells.length) return;
 
   const threads = (list || []).map(th => {
     const parts = [th.c].concat((th.rp || []).map(x => x.c)).filter(Boolean);
@@ -686,8 +785,10 @@ function attachCellComments(sheets, cellMap, list) {
       if (existingNote && c.text && (c.text === existingNote || c.text.indexOf(existingNote) > -1 || existingNote.indexOf(c.text) > -1)) {
         return;
       }
-      if (c.msgs && c.msgs.length) items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
-      else if (c.text) items = [{ a: '', t: '', c: c.text, rp: [] }];
+      // Only fall back to legacy XLSX text if it genuinely has an author signature (never emit plain Cell Notes!)
+      if (c.msgs && c.msgs.some(x => x.a)) {
+        items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
+      }
     }
     if (!items.length) return;
     const pos = c.sh.fc.indexOf(c.col);

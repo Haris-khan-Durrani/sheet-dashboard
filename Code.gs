@@ -97,19 +97,18 @@ function getData(id, knownStamp) {
   const key = 'd10:' + bookId + ':' + stamp;
   let payload = cacheGetBig_(cache, key);
   if (!payload) {
-    payload = buildPayload_(cache, bookId);
+    payload = buildPayload_(cache, bookId, stamp);
     cachePutBig_(cache, key, payload);
   }
   return { sheets: payload.sheets, cerr: payload.cerr, stamp: stamp, book: bookId };
 }
 
-function buildPayload_(cache, bookId) {
+function buildPayload_(cache, bookId, stamp) {
   const sheets = readSheets_(bookId), cm = readComments_(bookId);
   let cells = {}, xerr = '';
   try {
-    // Cache the expensive .xlsx export by comment count + reply count so sheet cell edits don't re-download .xlsx
     const totalMsgs = cm.list.reduce(function (s, x) { return s + 1 + (x.rp ? x.rp.length : 0); }, 0);
-    const xmKey = 'xm3:' + bookId + ':' + cm.list.length + ':' + totalMsgs;
+    const xmKey = 'xm4:' + bookId + ':' + (stamp || '') + ':' + cm.list.length + ':' + totalMsgs;
     cells = (cache && cacheGetBig_(cache, xmKey)) || null;
     if (!cells) {
       cells = readCellComments_(bookId);
@@ -311,10 +310,8 @@ function attachCellComments_(sheets, cellMap, list) {
       if (existingNote && c.text && (c.text === existingNote || c.text.indexOf(existingNote) > -1 || existingNote.indexOf(c.text) > -1)) {
         return;
       }
-      if (c.msgs && c.msgs.length) {
+      if (c.msgs && c.msgs.some(function (x) { return !!x.a; })) {
         items = [{ a: c.msgs[0].a, t: '', c: c.msgs[0].c, rp: c.msgs.slice(1) }];
-      } else if (c.text) {
-        items = [{ a: '', t: '', c: c.text, rp: [] }];
       }
     }
     if (!items.length) return;
