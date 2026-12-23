@@ -16,7 +16,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
     const adminKey = request.headers.get('x-admin-key') || body.adminPass;
-    if (adminKey !== 'Admin@123@docman') {
+    if (!process.env.ADMIN_PASSWORD || adminKey !== process.env.ADMIN_PASSWORD) {
       return NextResponse.json({ error: 'Unauthorized: Invalid executive credentials.' }, { status: 401 });
     }
     const updated = await updateSettings(body);

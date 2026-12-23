@@ -134,6 +134,31 @@ async function initDb() {
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
       `);
 
+      // Custom dashboard links shown inside the app (iframe)
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS custom_dashboards (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          owner_id INT NULL,
+          name VARCHAR(80) NOT NULL,
+          url TEXT NOT NULL,
+          visibility ENUM('private', 'all', 'selected') NOT NULL DEFAULT 'private',
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+          INDEX idx_cd_owner (owner_id),
+          CONSTRAINT fk_cd_owner FOREIGN KEY (owner_id) REFERENCES users(id) ON DELETE SET NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
+
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS custom_dashboard_access (
+          dashboard_id INT NOT NULL,
+          user_id INT NOT NULL,
+          PRIMARY KEY (dashboard_id, user_id),
+          CONSTRAINT fk_cda_dash FOREIGN KEY (dashboard_id) REFERENCES custom_dashboards(id) ON DELETE CASCADE,
+          CONSTRAINT fk_cda_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+      `);
+
       // Seed default settings from .env on first run
       const defaultBook = (process.env.SPREADSHEET_ID || '1CKMXX2oa7RNiN8c_1u3uGbXjHcxdba1SGu5Is_9iejw').trim();
       const defaultInterval = String(Number(process.env.SYNC_INTERVAL_MS) || 10000);
@@ -171,9 +196,12 @@ async function initDb() {
       // Seed default Admin user if users table is empty
       const [userCnt] = await pool.query('SELECT COUNT(*) AS cnt FROM users');
       if (userCnt[0].cnt === 0) {
-        const adminEmail = (process.env.ADMIN_EMAIL || 'farhan@brightstone.ae').trim().toLowerCase();
-        const adminPass = process.env.ADMIN_PASSWORD || 'Admin@123@docman';
-        const adminName = (process.env.ADMIN_NAME || 'Farhan (Admin)').trim();
+        const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+        const adminPass = process.env.ADMIN_PASSWORD || '';
+        if (!adminEmail || adminPass.length < 6) {
+          throw new Error('No users exist yet. Set ADMIN_EMAIL and ADMIN_PASSWORD (min 6 characters) in next-dashboard/.env, then restart.');
+        }
+        const adminName = (process.env.ADMIN_NAME || 'Admin').trim();
         await pool.query(
           'INSERT INTO users (name, email, password_hash, role, is_active) VALUES (?, ?, ?, ?, 1)',
           [adminName, adminEmail, hashPassword(adminPass), 'admin']
@@ -561,8 +589,122 @@ async function deleteUser(id, actingUserId) {
     const [admins] = await getPool().query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?", [userId]);
     if (admins[0].cnt === 0) throw new Error('Cannot delete the only active Admin account.');
   }
+  // Personal links go with the user; links they shared stay available to everyone else
+  await getPool().query("DELETE FROM custom_dashboards WHERE owner_id = ? AND visibility = 'private'", [userId]);
   await getPool().query('DELETE FROM users WHERE id = ?', [userId]);
   return { deleted: true };
+}
+
+/* ==================== CUSTOM DASHBOARD LINKS ==================== */
+
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+function cleanDashboardInput({ name, url }) {
+  const cleanName = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!cleanName) throw httpError(400, 'Dashboard name is required.');
+  if (cleanName.length > 80) throw httpError(400, 'Dashboard name must be 80 characters or less.');
+  let parsed;
+  try { parsed = new URL(String(url || '').trim()); } catch (e) { parsed = null; }
+  if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) {
+    throw httpError(400, 'Please enter a full link starting with https:// or http://');
+  }
+  if (parsed.href.length > 4000) throw httpError(400, 'This link is too long.');
+  return { name: cleanName, url: parsed.href };
+}
+
+// Private links are visible only to their owner (not even to Admins).
+// Shared links are visible to Admins, plus everyone ('all') or the chosen users ('selected').
+async function listDashboards(user) {
+  await initDb();
+  const isAdmin = user.role === 'admin';
+  const [rows] = await getPool().query(
+    `SELECT d.id, d.owner_id, d.name, d.url, d.visibility
+     FROM custom_dashboards d
+     WHERE d.owner_id = ?
+        OR d.visibility = 'all'
+        OR (d.visibility = 'selected' AND (? = 1 OR EXISTS (
+             SELECT 1 FROM custom_dashboard_access a WHERE a.dashboard_id = d.id AND a.user_id = ?)))
+     ORDER BY (d.visibility = 'private') ASC, d.id ASC`,
+    [user.id, isAdmin ? 1 : 0, user.id]
+  );
+  const usersByDash = {};
+  if (isAdmin) {
+    const [access] = await getPool().query('SELECT dashboard_id, user_id FROM custom_dashboard_access');
+    access.forEach(a => { (usersByDash[a.dashboard_id] = usersByDash[a.dashboard_id] || []).push(a.user_id); });
+  }
+  return rows.map(r => {
+    const item = {
+      id: r.id,
+      name: r.name,
+      url: r.url,
+      visibility: r.visibility,
+      canEdit: r.visibility === 'private' ? r.owner_id === user.id : isAdmin
+    };
+    if (isAdmin && r.visibility === 'selected') item.userIds = usersByDash[r.id] || [];
+    return item;
+  });
+}
+
+async function getEditableDashboard(id, user) {
+  const found = (await listDashboards(user)).find(d => d.id === Number(id));
+  if (!found) throw httpError(404, 'Dashboard link not found.');
+  if (!found.canEdit) throw httpError(403, 'Only an Admin can change shared dashboards.');
+  return found;
+}
+
+async function saveDashboard(id, input, user) {
+  await initDb();
+  const existing = id ? await getEditableDashboard(id, user) : null;
+  const { name, url } = cleanDashboardInput(input);
+  const visibility = ['all', 'selected'].includes(input.visibility) ? input.visibility : 'private';
+  if (visibility !== 'private' && user.role !== 'admin') {
+    throw httpError(403, 'Only an Admin can share dashboards with other users.');
+  }
+  const userIds = visibility === 'selected' && Array.isArray(input.userIds)
+    ? Array.from(new Set(input.userIds.map(Number).filter(n => Number.isInteger(n) && n > 0)))
+    : [];
+  if (visibility === 'selected' && !userIds.length) throw httpError(400, 'Please choose at least one user.');
+
+  const conn = await getPool().getConnection();
+  try {
+    await conn.beginTransaction();
+    let dashId;
+    if (existing) {
+      dashId = existing.id;
+      await conn.query('UPDATE custom_dashboards SET name = ?, url = ?, visibility = ? WHERE id = ?', [name, url, visibility, dashId]);
+      // "Only me" means the person who chose it
+      if (visibility === 'private') await conn.query('UPDATE custom_dashboards SET owner_id = ? WHERE id = ?', [user.id, dashId]);
+      await conn.query('DELETE FROM custom_dashboard_access WHERE dashboard_id = ?', [dashId]);
+    } else {
+      const [res] = await conn.query(
+        'INSERT INTO custom_dashboards (owner_id, name, url, visibility) VALUES (?, ?, ?, ?)',
+        [user.id, name, url, visibility]
+      );
+      dashId = res.insertId;
+    }
+    if (userIds.length) {
+      await conn.query(
+        'INSERT INTO custom_dashboard_access (dashboard_id, user_id) SELECT ?, id FROM users WHERE id IN (?)',
+        [dashId, userIds]
+      );
+    }
+    await conn.commit();
+    return dashId;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+async function deleteDashboard(id, user) {
+  const existing = await getEditableDashboard(id, user);
+  await getPool().query('DELETE FROM custom_dashboards WHERE id = ?', [existing.id]);
 }
 
 /* ==================== SESSIONS ==================== */
@@ -635,6 +777,9 @@ module.exports = {
   createUser,
   updateUser,
   deleteUser,
+  listDashboards,
+  saveDashboard,
+  deleteDashboard,
   createSession,
   getSessionUser,
   deleteSession,

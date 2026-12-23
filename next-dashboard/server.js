@@ -220,6 +220,26 @@ app.delete('/api/users/:id', auth.requireAdmin, async (req, res) => {
   }
 });
 
+/* ==================== CUSTOM DASHBOARD LINKS ==================== */
+
+// Runs the change (if any), then returns the user's up-to-date list of links
+function dashboardRoute(action) {
+  return async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const id = action ? await action(req) : undefined;
+      res.json({ ok: true, id, dashboards: await db.listDashboards(req.user) });
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.message });
+    }
+  };
+}
+
+app.get('/api/dashboards', auth.requireAuth, dashboardRoute());
+app.post('/api/dashboards', auth.requireAuth, dashboardRoute(req => db.saveDashboard(null, req.body || {}, req.user)));
+app.put('/api/dashboards/:id', auth.requireAuth, dashboardRoute(req => db.saveDashboard(req.params.id, req.body || {}, req.user)));
+app.delete('/api/dashboards/:id', auth.requireAuth, dashboardRoute(req => db.deleteDashboard(req.params.id, req.user)));
+
 /* ==================== INSTANT SYNC WEBHOOK ==================== */
 
 app.all('/api/sync', async (req, res) => {

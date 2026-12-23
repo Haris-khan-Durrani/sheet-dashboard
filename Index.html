@@ -64,6 +64,22 @@ main{padding:14px 14px 56px;max-width:1820px;margin:0 auto}
 .tab-btn.on{background:linear-gradient(125deg,#072a44,#0284c7);border-color:transparent;color:#fff;box-shadow:0 10px 20px -8px rgba(2,132,199,.6)}
 .tab-btn.on .cnt{background:rgba(255,255,255,.2);color:#fff;border-color:transparent}
 
+/* Custom Dashboards (iframe) */
+.dash-bar{margin:2px 0 6px}
+.dash-bar .tab-btn{max-width:240px}
+.dash-bar .tab-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-btn.add{border-style:dashed;box-shadow:none;color:var(--accent)}
+.dash-view{display:none;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);overflow:hidden}
+.dash-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--line)}
+.dash-hint{flex:1;min-width:180px;font-size:12px;color:var(--muted);font-weight:600}
+.dash-hd a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.dash-frame iframe{display:block;width:100%;height:max(460px,calc(100vh - 235px));border:0;background:#fff}
+#dashTitle{display:none}
+body.dash-on main>*:not(#dashBar):not(#dashView){display:none!important}
+body.dash-on #dashView{display:block}
+body.dash-on .htitle h1,body.dash-on #sub{display:none}
+body.dash-on #dashTitle{display:block;overflow-wrap:anywhere}
+
 /* Sticky Command Bar */
 .bar{position:sticky;top:8px;z-index:20;background:var(--glass);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);padding:9px 11px;margin:6px 0 14px;border:1px solid var(--glass-b);border-radius:18px;box-shadow:var(--sh-lg)}
 .row1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -661,6 +677,35 @@ html.dark .sheet-st.err{background:rgba(225,29,72,.2);color:#fda4af}
   </div>
 </div>
 
+<!-- Add / Edit Custom Dashboard Modal -->
+<div class="modal-wrap" id="dashModal" role="dialog" aria-modal="true" aria-labelledby="dashFormTitle">
+  <form class="modal-card" id="dashForm" style="max-width:520px" novalidate>
+    <div class="m-hd">
+      <h3 id="dashFormTitle">Add Dashboard</h3>
+      <button type="button" class="m-close" id="dashClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="m-body">
+      <div class="m-field"><label for="dashName">Name</label><input class="m-inp" type="text" id="dashName" maxlength="80" placeholder="e.g. Marketing Report" autocomplete="off" style="flex:none"></div>
+      <div class="m-field"><label for="dashUrl">Link or embed code</label><input class="m-inp" type="text" id="dashUrl" placeholder="https://…" autocomplete="off" spellcheck="false" style="flex:none"></div>
+      <div class="m-field" id="dashVisWrap">
+        <label for="dashVis">Who can see it</label>
+        <select class="m-inp" id="dashVis" style="flex:none">
+          <option value="private">Only me</option>
+          <option value="all">Everyone</option>
+          <option value="selected">Selected users</option>
+        </select>
+        <div class="tabs-chk-grid" id="dashUsers" style="display:none"></div>
+      </div>
+      <div class="m-alert" id="dashAlert" role="alert"></div>
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn btn-del" id="dashDelete" style="margin-right:auto">Delete</button>
+      <button type="button" class="btn" id="dashCancel">Cancel</button>
+      <button type="submit" class="btn pri" id="dashSave">Save</button>
+    </div>
+  </form>
+</div>
+
 <header>
   <img class="logo" src="https://docman.ae/docman-logo-light.png" alt="Docman" onerror="this.style.display='none'">
   <div class="hright">
@@ -682,10 +727,21 @@ html.dark .sheet-st.err{background:rgba(225,29,72,.2);color:#fda4af}
     </div>
     <h1>Sales Pipeline &amp; Follow-Up Command</h1>
     <small id="sub">Loading real-time pipeline…</small>
+    <h1 id="dashTitle"></h1>
   </div>
 </header>
 
 <main>
+  <nav class="tabs-wrap dash-bar" id="dashBar" aria-label="Dashboards" style="display:none"></nav>
+  <section class="dash-view" id="dashView" aria-label="Custom dashboard">
+    <div class="dash-hd">
+      <span class="dash-hint">Blank or refused to connect? That site blocks being shown inside other apps. Open it in a new tab.</span>
+      <button type="button" class="btn btn-xs" id="dashEdit">Edit</button>
+      <button type="button" class="btn btn-xs" id="dashReload">Reload</button>
+      <a class="btn btn-xs" id="dashOpen" target="_blank" rel="noopener noreferrer">Open in new tab</a>
+    </div>
+    <div class="dash-frame" id="dashFrame"></div>
+  </section>
   <div id="err"></div>
   <div class="no-access-box" id="noAccessBox">
     <h3>No Sheets Assigned Yet</h3>
@@ -808,8 +864,6 @@ html.dark .sheet-st.err{background:rgba(225,29,72,.2);color:#fda4af}
 const REFRESH_MS = 8000, PAGE = 20, CK_BASE = 'sd_cache_v22';
 const SERVER_AUTH = !!window.__SERVER_AUTH__;
 let CURRENT_USER = window.__USER__ || null;
-const AUTH_KEY = 'sd_exec_auth_v1', AUTH_TTL_MS = 6 * 24 * 60 * 60 * 1000; // 6 days in ms (Apps Script fallback)
-const AUTH_USER = 'farhan@brightstone.ae', AUTH_PASS = 'Admin@123@docman';
 const MO_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MO_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Su','Mo','Tu','We','Th','Fr','Sa'];
@@ -818,15 +872,7 @@ function cacheKey(){
   return CK_BASE + (CURRENT_USER && CURRENT_USER.id ? ('_u' + CURRENT_USER.id) : '');
 }
 function isAuthed(){
-  if (SERVER_AUTH) return !!CURRENT_USER;
-  try {
-    const raw = localStorage.getItem(AUTH_KEY);
-    if (!raw) return false;
-    const s = JSON.parse(raw);
-    if (s && s.u === AUTH_USER && s.exp > Date.now()) return true;
-    localStorage.removeItem(AUTH_KEY);
-  } catch (e) {}
-  return false;
+  return SERVER_AUTH && !!CURRENT_USER; // sign-in is checked by the server only
 }
 function applyUserUi(){
   const pill = $('userPill'), setBtn = $('settingsBtn');
@@ -844,6 +890,7 @@ function applyUserUi(){
   } else {
     if (pill) pill.style.display = 'none';
     if (setBtn) setBtn.style.display = 'none';
+    resetDashboards();
   }
 }
 const SC = {Qualified:'#10b981',Closed:'#047857',Unqualified:'#e11d48',Pending:'#d97706',Inactive:'#64748b',Future:'#3b82f6','No status':'#cbd5e1'};
@@ -1694,6 +1741,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden){ cle
 
 function startDashboardData(){
   applyUserUi();
+  loadDashboards();
   // 1. Instant render from server-injected data (already filtered for CURRENT_USER!)
   if (window.__INIT__ && window.__INIT__.sheets) {
     const d = window.__INIT__;
@@ -2127,8 +2175,159 @@ async function deleteUserAccount(id) {
   }
 }
 
+/* ---------- Custom Dashboards: links shown inside the app as iframes (Node.js server only) ---------- */
+let DASHES = [], dashId = 0, dashEditId = 0;
+
+async function dashApi(method, id, body) {
+  const res = await fetch('/api/dashboards' + (id ? '/' + id : ''), {
+    method, credentials: 'same-origin',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+function resetDashboards() {
+  DASHES = [];
+  closeDashForm();
+  openDashboard(0);
+  $('dashBar').style.display = 'none';
+}
+
+async function loadDashboards() {
+  if (!SERVER_AUTH || !CURRENT_USER) return;
+  const uid = CURRENT_USER.id;
+  let list = [];
+  try { list = (await dashApi('GET')).dashboards; } catch (e) { console.warn('Could not load custom dashboards:', e.message); }
+  if (!CURRENT_USER || CURRENT_USER.id !== uid) return; // signed out meanwhile
+  DASHES = list;
+  const m = location.hash.match(/^#dash=(\d+)$/); // reopen the same dashboard after a page refresh
+  openDashboard(m ? +m[1] : 0);
+}
+
+function renderDashBar() {
+  const tab = (id, label) => '<button type="button" class="tab-btn' + (dashId === id ? ' on' : '') + '" data-dash="' + id + '"' + (dashId === id ? ' aria-current="page"' : '') + ' title="' + esc(label) + '"><span>' + esc(label) + '</span></button>';
+  $('dashBar').innerHTML = '<span class="tab-lbl">Dashboard:</span>' + tab(0, 'Sales Pipeline') +
+    DASHES.map(d => tab(d.id, d.name)).join('') +
+    '<button type="button" class="tab-btn add" data-dash="add">+ Add Dashboard</button>';
+  $('dashBar').style.display = 'flex';
+}
+
+function openDashboard(id) {
+  const d = DASHES.find(x => x.id === id);
+  dashId = d ? d.id : 0;
+  document.body.classList.toggle('dash-on', !!d);
+  $('dashFrame').innerHTML = '';
+  if (d) {
+    $('dashTitle').textContent = d.name;
+    $('dashOpen').href = d.url;
+    $('dashEdit').style.display = d.canEdit ? '' : 'none';
+    const fr = document.createElement('iframe');
+    fr.title = d.name;
+    // Everything a dashboard needs, except taking over this page's address
+    fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals allow-storage-access-by-user-activation');
+    fr.allowFullscreen = true;
+    fr.src = d.url;
+    $('dashFrame').appendChild(fr);
+  } else {
+    schedule();
+  }
+  if (CURRENT_USER) history.replaceState(null, '', d ? '#dash=' + d.id : location.pathname + location.search);
+  renderDashBar();
+}
+
+function showDashAlert(msg) {
+  $('dashAlert').className = 'm-alert' + (msg ? ' err' : '');
+  $('dashAlert').textContent = msg || '';
+}
+
+async function renderDashUsers(selected) {
+  const box = $('dashUsers'), show = $('dashVis').value === 'selected';
+  box.style.display = show ? 'grid' : 'none';
+  if (!show || box.childElementCount) return;
+  try {
+    const res = await fetch('/api/users', { credentials: 'same-origin' });
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
+    const sel = new Set(selected || []);
+    const users = (data.users || []).filter(u => u.role !== 'admin'); // Admins always see shared links
+    box.innerHTML = users.map(u => '<label class="tab-chk-item" title="' + esc(u.email) + '"><input type="checkbox" value="' + u.id + '"' + (sel.has(u.id) ? ' checked' : '') + '><span>' + esc(u.name) + '</span></label>').join('') ||
+      '<span class="m-desc">No users yet. Add them in the Admin Console.</span>';
+  } catch (err) {
+    showDashAlert('Could not load users: ' + err.message);
+  }
+}
+
+function openDashForm(d) {
+  dashEditId = d ? d.id : 0;
+  $('dashFormTitle').textContent = d ? 'Edit Dashboard' : 'Add Dashboard';
+  $('dashName').value = d ? d.name : '';
+  $('dashUrl').value = d ? d.url : '';
+  $('dashVis').value = d ? d.visibility : 'private';
+  $('dashVisWrap').style.display = CURRENT_USER && CURRENT_USER.role === 'admin' ? '' : 'none';
+  $('dashDelete').style.display = d ? '' : 'none';
+  $('dashUsers').innerHTML = '';
+  showDashAlert('');
+  $('dashModal').classList.add('open');
+  renderDashUsers(d && d.userIds);
+  $('dashName').focus();
+}
+
+function closeDashForm() { $('dashModal').classList.remove('open'); }
+
+function readDashUrl() {
+  let v = $('dashUrl').value.trim();
+  if (/<iframe/i.test(v)) { // pasted embed code: keep only its link
+    const fr = new DOMParser().parseFromString(v, 'text/html').querySelector('iframe');
+    v = (fr && fr.getAttribute('src')) || '';
+  }
+  if (v.startsWith('//')) v = 'https:' + v;
+  return v && !/^[a-z][a-z0-9+.-]*:/i.test(v) ? 'https://' + v : v;
+}
+
+async function submitDash(method) {
+  const btns = [$('dashSave'), $('dashDelete')];
+  btns.forEach(b => b.disabled = true);
+  showDashAlert('');
+  try {
+    const data = await dashApi(method, dashEditId, method === 'DELETE' ? undefined : {
+      name: $('dashName').value, url: readDashUrl(), visibility: $('dashVis').value,
+      userIds: Array.from($('dashUsers').querySelectorAll('input:checked')).map(c => +c.value)
+    });
+    DASHES = data.dashboards;
+    closeDashForm();
+    openDashboard(method === 'DELETE' ? 0 : data.id);
+  } catch (err) {
+    showDashAlert(err.message);
+  } finally {
+    btns.forEach(b => b.disabled = false);
+  }
+}
+
+function bindDashboards() {
+  $('dashBar').addEventListener('click', e => {
+    const btn = e.target.closest('[data-dash]');
+    if (!btn) return;
+    if (btn.dataset.dash === 'add') openDashForm(null);
+    else if (+btn.dataset.dash !== dashId) openDashboard(+btn.dataset.dash);
+  });
+  $('dashReload').onclick = () => openDashboard(dashId);
+  $('dashEdit').onclick = () => openDashForm(DASHES.find(d => d.id === dashId));
+  $('dashClose').onclick = $('dashCancel').onclick = closeDashForm;
+  $('dashVis').onchange = () => renderDashUsers();
+  $('dashForm').addEventListener('submit', e => { e.preventDefault(); submitDash(dashEditId ? 'PUT' : 'POST'); });
+  $('dashDelete').onclick = () => {
+    const d = DASHES.find(x => x.id === dashEditId);
+    if (confirm('Delete "' + d.name + '"' + (d.visibility === 'private' ? '?' : ' for everyone who can see it?'))) submitDash('DELETE');
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDashForm(); });
+}
+
 window.addEventListener('DOMContentLoaded', () => {
   bind();
+  bindDashboards();
   $('hdate').textContent = new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
   $('refresh').onclick = () => { clearTimeout(timer); poll(); };
   $('settingsBtn').onclick = openSettingsModal;
@@ -2175,8 +2374,6 @@ window.addEventListener('DOMContentLoaded', () => {
       CURRENT_USER = null;
       ALL = []; sheetNames = []; STAMP = ''; F.sheet = '';
       applyUserUi();
-    } else {
-      try { localStorage.removeItem(AUTH_KEY); } catch(e){}
     }
     $('authPass').value = '';
     $('authErr').style.display = 'none';
@@ -2227,17 +2424,7 @@ window.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // Apps Script standalone fallback
-    if (u === AUTH_USER && p === AUTH_PASS) {
-      errEl.style.display = 'none';
-      try {
-        localStorage.setItem(AUTH_KEY, JSON.stringify({ u: AUTH_USER, exp: Date.now() + AUTH_TTL_MS }));
-      } catch(err){}
-      $('authGate').classList.add('hide');
-      startDashboardData();
-    } else {
-      shake('Invalid username or password. Please try again.');
-    }
+    shake('Sign-in is not available in this version. Please use the main dashboard server (npm start).');
   });
 
   applyUserUi();
